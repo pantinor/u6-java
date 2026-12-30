@@ -132,19 +132,46 @@ public class WorldTest {
             }
             world.place(world.avatar, 0, world.avatar.y, 0);
             assertFalse(movement.move(-1, 0));
-            if (house) {
-                Intro intro = new Intro();
-                int pages = 0;
-                do {
-                    world.show(intro.page());
-                    world.renderer.render(after, false);
-                    assertFalse(intro.page().text.isBlank());
-                    pages++;
-                } while (intro.advance());
-                assertTrue(pages >= 30);
-            }
         }
     }
+
+    @Test
+    public void introArchiveDecodesAndClipsSprites() throws IOException {
+        var art = new IntroArt();
+        assertEquals(Arrays.stream(art.scenes).mapToInt(scene -> scene.length).sum(), 144);
+        assertEquals(art.palettes[1][62], 0x680800ff);
+        assertEquals(art.palettes[3][144], 0xf43c3cff);
+        assertEquals(art.palettes[7][232], 0xfc7800ff);
+
+        var frame = new int[320 * 200];
+        var gate = art.scenes[2][2];
+        gate.draw(frame, art.palettes[3], 124, 70, 102);
+        assertTrue(Arrays.stream(frame, 70 * 320, 102 * 320).anyMatch(pixel -> pixel != 0));
+        assertTrue(Arrays.stream(frame, 102 * 320, frame.length).allMatch(pixel -> pixel == 0));
+
+        var bolt = art.scenes[1][19];
+        assertEquals(bolt.hotX(), 57);
+        assertEquals(bolt.hotY(), 130);
+        Arrays.fill(frame, 0);
+        bolt.draw(frame, art.palettes[2], 158, 114, 200);
+        assertTrue(Arrays.stream(frame, 0, 114 * 320).anyMatch(pixel -> pixel != 0));
+    }
+
+    @Test
+    public void cinematicChaptersAreIndependent() {
+        for (var part : Intro.Part.values()) {
+            var intro = new Intro(part);
+            int count = 0;
+            do {
+                assertFalse(intro.page().text().isBlank());
+                assertTrue(intro.page().duration() > 0);
+                count++;
+            } while (intro.advance());
+            assertEquals(count, part == Intro.Part.OPENING ? 12 : 19);
+            assertFalse(intro.advance());
+        }
+    }
+
     @Test
     public void castleConversations() throws IOException {
         ShapeArchive art = new ShapeArchive();

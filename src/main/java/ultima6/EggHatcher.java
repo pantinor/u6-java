@@ -3,15 +3,11 @@ package ultima6;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
-import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 import ultima6.GameData.ObjectEntry;
 import static ultima6.Usecode.*;
 
-/**
- * Evaluate entry edges after a successful player step, never on a render.
- */
 final class EggHatcher {
 
     private static final int NIGHT = 0x80, ONCE = 0x100, HATCHED = 0x200, RESET = 0x8000;
@@ -34,7 +30,6 @@ final class EggHatcher {
     }
 
     void arrived() {
-        // Activate area scripts on load without bouncing through a return portal.
         evaluate(-100, -100, 0, true);
     }
 
@@ -165,7 +160,6 @@ final class EggHatcher {
         "the Dungeon of Wrong", "the Dungeon of Covetous", "Buccaneer's Cave", "Heroes Hole"
     };
 
-    // Exult criteria 6 is an object placement event, independent of Avatar movement.
     void objectChanged(ObjectEntry item) {
         if (item.shapeIndex == 658 && item.currentChunk != null && item.frameIndex > 0) {
             for (var egg : game.usecode.nearby(item, Shapes.EGG, 0)) {
@@ -209,7 +203,6 @@ final class EggHatcher {
         }
     }
 
-    // Return null for an unhandled event, so the trigger remains available.
     private boolean prepareDocks() {
         var state = game.usecode;
         if (state.flag(MARNEY_GONE) || state.flag(MARNEY_SAVED) || state.flag(FAILED_QUENTON_QUEST)
@@ -221,6 +214,43 @@ final class EggHatcher {
         }
         game.simulation.scriptedSchedule(75, 132, 1468, 2, NpcSimulation.WAIT);
         state.setFlag(MICHAEL_AT_DOCKS);
+        return true;
+    }
+
+    private static final class ShortcutWarning extends Session {
+
+        ShortcutWarning(GameData game) {
+            super(game, game.npcs.get(55), game.simulation.gameMinutes());
+            say("Chuckles blocks the shortcut. Lost thy way, Avatar? Shall I send thee back to the castle?");
+            ask(yes -> {
+                if (yes && game.travelTo(WorldMap.BRITANNIA, 935, 1071, 0)) {
+                    say("Back to the castle!");
+                } else {
+                    say("Then watch thy step.");
+                }
+            });
+        }
+
+        @Override
+        void greet() {
+        }
+    }
+
+    boolean randomizeBooks(ObjectEntry source) {
+        if (game.usecode.flag(BOOKS_ARE_RANDOMIZED)) {
+            return false;
+        }
+        var books = game.usecode.nearby(source, 642, 72);
+        books.removeIf(book -> book.quality == 26);
+        if (books.size() < 2) {
+            return false;
+        }
+        Collections.shuffle(books);
+        books.get(0).quality = 6;
+        books.get(1).quality = 29;
+        game.usecode.setFlag(OZ_SNILWITS_BOOKS_PLACED);
+        game.usecode.setFlag(MANTRA_BOOK_PLACED);
+        game.usecode.setFlag(BOOKS_ARE_RANDOMIZED);
         return true;
     }
 
@@ -302,16 +332,14 @@ final class EggHatcher {
                 }
                 return "";
             case 3012:
-                if (state.flag(MICHAEL_AT_DOCKS)) {
+                if (!state.flag(STARTED_INVESTIGATION) || state.flag(MARNEY_SAVED) || state.flag(MARNEY_GONE)
+                        || state.flag(FAILED_QUENTON_QUEST) || state.flag(MICHAEL_AT_DOCKS)) {
                     return null;
                 }
                 if (hour >= 21) {
                     state.setFlag(MICHAEL_TO_SKARA);
                     prepareDocks();
                     return "";
-                }
-                if (!state.flag(STARTED_INVESTIGATION)) {
-                    return null;
                 }
                 state.setFlag(MICHAEL_TO_SKARA);
                 game.teleport(632, 1393);
@@ -386,6 +414,12 @@ final class EggHatcher {
                 return !state.flag(INTRO) && near(139, source, 16) ? "The palace guards sound their trumpets." : null;
             case 3026:
                 game.npcs.get(148).scriptFlags.clear(35);
+                return "";
+            case 3027:
+                if (state.flag(INTRO) || state.pendingConversation != null) {
+                    return null;
+                }
+                state.pendingConversation = new ShortcutWarning(game);
                 return "";
             case 3028:
                 if (state.flag(INTRO)) {
@@ -527,19 +561,7 @@ final class EggHatcher {
                 }
                 return "Shamino says, \"This is " + DUNGEONS[source.quality] + ".\"";
             case 3021:
-                if (game.usecode.flag(BOOKS_ARE_RANDOMIZED)) {
-                    return null;
-                }
-                // The Lycaeum occupies nine chunks across. Select two distinct copies.
-                var books = game.usecode.nearby(source, 642, 72);
-                if (books.size() < 2) {
-                    return null;
-                }
-                Collections.shuffle(books);
-                books.get(0).quality = 6;
-                books.get(1).quality = 29;
-                game.usecode.setFlag(BOOKS_ARE_RANDOMIZED);
-                return "";
+                return randomizeBooks(source) ? "" : null;
             case 3031:
             case 3033:
                 var lever = game.usecode.nearest(source, 787, 20);

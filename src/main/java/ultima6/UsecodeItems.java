@@ -259,6 +259,12 @@ final class UsecodeItems {
         if (altar.shapeIndex == 1239) {
             return new Singularity(game);
         }
+        // Each principle statue has a separately selectable pedestal one tile below it.
+        if (altar.shapeIndex == 906 && altar.frameIndex == 3) {
+            altar = game.usecode.nearby(altar, 906, 1).stream()
+                    .filter(o -> o.frameIndex >= 0 && o.frameIndex < 3 && game.inventory.reachable(o))
+                    .findFirst().orElse(altar);
+        }
         if (altar.shapeIndex == 906 && altar.frameIndex >= 0 && altar.frameIndex < 3) {
             return new Statue(game, altar.frameIndex);
         }
@@ -393,11 +399,64 @@ final class UsecodeItems {
         return count;
     }
 
+    private boolean returned;
+
+    String activateCube(ObjectEntry cube) {
+        if (!game.inventory.reachable(cube)) {
+            return "Move closer to the cube.";
+        }
+        String error = cubeError(cube);
+        if (error != null) {
+            return error;
+        }
+        game.usecode.pendingConversation = new ReturnCodex(game, cube);
+        return "";
+    }
+
+    static final class ReturnCodex extends Session {
+
+        ReturnCodex(GameData game, ObjectEntry cube) {
+            super(game, game.avatar, game.simulation.gameMinutes());
+            say("The two beams meet above the Vortex Cube. Return the Codex to the Void?");
+            ask(yes -> {
+                if (!yes) {
+                    say("The Codex remains on its pedestal.");
+                    return;
+                }
+                var items = state.items;
+                String error = items.cubeError(cube);
+                if (error != null) {
+                    say(error);
+                    return;
+                }
+                state.remove(state.nearest(cube, CODEX, 4));
+                state.clearFlag(HUMAN_LENS_PLACED);
+                state.clearFlag(GARG_LENS_PLACED);
+                items.returned = true;
+                say("The Codex vanishes into the Void. Its wisdom is now within reach of both peoples.");
+            });
+        }
+
+        @Override
+        String speakerName() {
+            return "Vortex Cube";
+        }
+    }
+
     String useCube(ObjectEntry cube) {
+        String error = cubeError(cube);
+        return error != null ? error : "The lenses focus their light upon the Codex. Use the cube to return it.";
+    }
+
+    private String cubeError(ObjectEntry cube) {
+        if (returned) {
+            return "The Codex has returned to the Void.";
+        }
         if (stoneCount() != 8) {
             return "The Vortex Cube holds " + stoneCount() + " of 8 moonstones.";
         }
-        if (cube.currentChunk == null || game.usecode.nearest(cube, CODEX, 4) == null) {
+        if (!cube(cube) || cube.currentChunk == null || cube.currentChunk != game.chunkAt(cube.x, cube.y)
+                || game.usecode.nearest(cube, CODEX, 4) == null) {
             return "Place the full Vortex Cube in front of the Codex.";
         }
         if (!game.usecode.flag(FINAL_QUEST_GIVEN)) {
@@ -406,7 +465,7 @@ final class UsecodeItems {
         if (!game.usecode.flag(HUMAN_LENS_PLACED) || !game.usecode.flag(GARG_LENS_PLACED)) {
             return "The lenses aren't in place.";
         }
-        return "The lenses focus their light upon the Codex. The Vortex Cube is ready.";
+        return null;
     }
 
     String assembleBalloon() {
@@ -424,9 +483,31 @@ final class UsecodeItems {
         return "You assemble the balloon and pack it for travel.";
     }
 
+    String fish(ObjectEntry rod, int x, int y) {
+        if (rod == null || rod != game.avatar.equipped(Equipment.Slot.HAND) || rod.shapeIndex != 662) {
+            return "Ready the fishing rod in thy weapon hand.";
+        }
+        if (!NavigationMap.inside(x, y) || Math.max(Math.abs(x - game.avatar.x), Math.abs(y - game.avatar.y)) > 15) {
+            return "Cast closer to shore.";
+        }
+        var fish = game.usecode.nearby(game.avatar, 509, 15);
+        if (!game.records.get(game.tileAt(x, y).shapeIndex).isWater()
+                && fish.stream().noneMatch(f -> f.x == x && f.y == y)) {
+            return "Cast into water.";
+        }
+        // Our maps have water tiles but no pre-spawned fish. Keep the base chance on open water.
+        if (java.util.concurrent.ThreadLocalRandom.current().nextInt(100) >= 30 + fish.size() * 10) {
+            return "Not even a bite.";
+        }
+        fish.stream().min(java.util.Comparator.comparingInt(f -> Math.abs(f.x - x) + Math.abs(f.y - y)))
+                .ifPresent(game.usecode::remove);
+        game.usecode.create(Shapes.FOOD, 31, game.avatar.x, game.avatar.y, game.avatar.z);
+        return "A fresh fish lands at thy feet.";
+    }
+
     static boolean tool(int shape) {
         return switch (shape) {
-            case 616, 1252, 594, 625, 698 ->
+            case 616, 1252, 594, 625, 698, 662, 1203, 1204, 1205, 1206, 1207, 1208, 1209, 1210 ->
                 true;
             default ->
                 false;
@@ -440,6 +521,34 @@ final class UsecodeItems {
         }
         var actions = new ItemInteraction(game);
         switch (tool.shapeIndex) {
+            case 1203, 1204, 1205, 1206, 1207, 1208, 1209, 1210:
+                if (target.shapeIndex != 944 || target.currentChunk == null
+                        || game.usecode.nearest(target, 825, 1) == null) {
+                    return "Set the frying pan beside a campfire.";
+                }
+                int cooked = switch (tool.shapeIndex) {
+                    case 1203 ->
+                        9;
+                    case 1204 ->
+                        10;
+                    case 1206 ->
+                        23;
+                    case 1207, 1209 ->
+                        14;
+                    case 1208 ->
+                        8;
+                    default ->
+                        11;
+                };
+                if (tool.quantity > 1) {
+                    var portion = new ObjectEntry(Shapes.FOOD, cooked);
+                    game.register(portion);
+                    tool.owner.contain(portion, -1);
+                    game.inventory.consumeOne(tool);
+                } else {
+                    actions.change(tool, Shapes.FOOD, cooked);
+                }
+                return "The meat is cooked.";
             case 616, 1252:
                 if (!(target instanceof NpcLoader.Npc n) || !game.members.contains(n)) {
                     return "Select a party member.";
@@ -487,7 +596,7 @@ final class UsecodeItems {
 
     static boolean usable(int shape) {
         return switch (shape) {
-            case 1161, 1162, 1267, 1212, 1135, 760 ->
+            case 1161, 1162, 1267, 1212, 1135, 760, 1165, 1256, 729 ->
                 true;
             default ->
                 false;
@@ -526,6 +635,20 @@ final class UsecodeItems {
                     }
                 });
                 return "You light a campfire.";
+            case 1256:
+                return game.eggs.randomizeBooks(game.avatar) ? "Two unusual books appear among the shelves." : "The quill is still.";
+            case 729:
+                if (item.frameIndex != 1) {
+                    return "A cloudy crystal ball.";
+                }
+                for (Virtue v : Virtue.values()) {
+                    if (!game.usecode.flag(v.freed)) {
+                        return "In the crystal a field surrounds the Shrine of " + v.title + ".";
+                    }
+                }
+                return "The crystal reveals the Codex.";
+            case 1165:
+                return game.usecode.flag(LEARNED_STONES) ? "You play Stones on the panpipes." : "Ask Gwenno for a lesson.";
             case 1135:
                 return "Squeak!";
             case 760:

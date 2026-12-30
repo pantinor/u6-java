@@ -37,7 +37,9 @@ final class NpcLoader {
             for (int id : new int[]{35, 139, 148}) {
                 var npc = npcs.get(id);
                 for (var entry : npc.timetable) {
-                    if (entry.period != 3) continue;
+                    if (entry.period != 3) {
+                        continue;
+                    }
                     npc.x = entry.x;
                     npc.y = entry.y;
                     npc.z = entry.lift;

@@ -9,10 +9,6 @@ import java.util.Map;
 import ultima6.NpcLoader.Npc;
 import ultima6.Shapes.ShapeClass;
 
-/**
- * One mutable session. Terrain templates and shape definitions belong to the
- * shared archive.
- */
 final class GameData implements AutoCloseable {
 
     static final int REGIONS_PER_AXIS = 12, CHUNKS_PER_REGION = 16, TILES_PER_CHUNK = 16;
@@ -34,12 +30,11 @@ final class GameData implements AutoCloseable {
     final U7MapRenderer renderer = new U7MapRenderer(this);
     private final List<ObjectEntry> objects = new ArrayList<>();
     int step, facing = 16;
-    private ObjectEntry gate;
 
-    // Each visited map retains its own mutable objects and collision cache.
     private record Area(Region[][] regions, WorldCollision collision) {
 
     }
+
     private final Map<WorldMap, Area> visited = new EnumMap<>(WorldMap.class);
 
     GameData(ShapeArchive art, List<Npc> npcs, WorldMap worldMap) {
@@ -224,19 +219,6 @@ final class GameData implements AutoCloseable {
         object.z = z;
     }
 
-    void show(Intro.Page page) {
-        place(avatar, page.x, page.y, collision.lift(page.x, page.y));
-        avatar.frameIndex = facing = 0;
-        if (page.gate && gate == null) {
-            gate = new ObjectEntry(779, 4);
-            register(gate);
-            place(gate, 889, 88, 0);
-        }
-        if (gate != null) {
-            gate.hidden = !page.gate;
-        }
-    }
-
     static final class Region {
 
         final int id;
@@ -311,8 +293,6 @@ final class GameData implements AutoCloseable {
         }
     }
 
-    // NPCs, fixed objects, movable objects and inventory share identity and placement.
-    // Coordinates are absolute tiles in the world or gump offsets inside an owner.
     static class ObjectEntry {
 
         int objectId, x, y, z, shapeIndex, frameIndex;

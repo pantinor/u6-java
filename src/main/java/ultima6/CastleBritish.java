@@ -467,6 +467,9 @@ final class CastleBritish {
             super(game, npc, minute);
             say("A cute little mouse. Squeak, squeak, squeak!");
             if (game.members.contains(npc)) {
+                if (state.flag(ASK_NOMAAN_ABOUT_RUNE) && !state.flag(GOT_VALOR_RUNE)) {
+                    add("rune");
+                }
                 say("Travelling with you is fun! I hope we find some more cheese soon.");
                 add("leave");
             } else if (nearby(4)) {
@@ -486,6 +489,19 @@ final class CastleBritish {
                 case "name" -> {
                     say("I am Lord British's friend, Sherry.");
                     add("Lord British", "Sherry");
+                }
+                case "rune" -> {
+                    var rune = state.nearby(game.avatar, Shapes.RUNE, 16).stream()
+                            .filter(o -> o.frameIndex == 4 && !o.fixed).findFirst().orElse(null);
+                    if (rune == null || game.worldMap != WorldMap.BRITANNIA) {
+                        say("Take me near the mouse hole in Jhelom.");
+                    } else {
+                        game.collision.remove(rune);
+                        game.place(rune, game.avatar.x, game.avatar.y, game.avatar.z);
+                        game.collision.index(rune);
+                        state.learn(GOT_VALOR_RUNE, 25);
+                        say("Sherry lays the Rune of Valor at thy feet.");
+                    }
                 }
                 case "squeak" -> {
                     say("Squeak squirk?");

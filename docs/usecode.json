@@ -7134,7 +7134,7 @@
             "INTRO"
           ],
           "identifiers": [],
-          "eggHandler": false
+          "eggHandler": true
         },
         {
           "name": "UnfreezeLB",

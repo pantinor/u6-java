@@ -39,8 +39,12 @@ final class ItemInteraction {
         if (loot) {
             return Action.TAKE;
         }
-        if (UsecodeItems.tool(item.shapeIndex) && (explicit || item.shapeIndex != 594)) {
-            return Action.TOOL;
+        if (UsecodeItems.tool(item.shapeIndex)) {
+            boolean equip = item.shapeIndex == 594
+                    || item.shapeIndex == 662 && item != game.avatar.equipped(Equipment.Slot.HAND);
+            if (explicit || !equip) {
+                return Action.TOOL;
+            }
         }
         if (UsecodeItems.usable(item.shapeIndex)) {
             return Action.USE;

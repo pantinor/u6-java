@@ -272,7 +272,9 @@ final class Usecode {
 
     Usecode(GameData game) {
         this.game = game;
-        for (int flag : INITIAL_FLAGS) setFlag(flag);
+        for (int flag : INITIAL_FLAGS) {
+            setFlag(flag);
+        }
         items = new UsecodeItems(game);
     }
 
@@ -373,6 +375,8 @@ final class Usecode {
     }
 
     Session pendingConversation;
+    boolean humilityAwarded, cellarKeyGiven, letterRecovered;
+    final java.util.BitSet mapPiecesGiven = new java.util.BitSet(9);
 
     void leftMap() {
         pendingConversation = null;
@@ -401,6 +405,10 @@ final class Usecode {
 
     Session interact(Npc npc, int minute) {
         return switch (npc.id) {
+            case 75 ->
+                flag(MICHAEL_AT_DOCKS) && !flag(MARNEY_GONE) && !flag(MARNEY_SAVED)
+                && npc.currentChunk != null && Math.abs(npc.x - 132) <= 8 && Math.abs(npc.y - 1468) <= 8
+                ? new MarneyAtDocks(game) : Towns.speak(game, npc, minute);
             case 148 ->
                 new CastleBritish.LordBritish(game, npc, minute);
             case 139 ->
@@ -424,7 +432,7 @@ final class Usecode {
             case 78 ->
                 new Cove.Gertan(game, npc, minute);
             default ->
-                null;
+                Towns.speak(game, npc, minute);
         };
     }
 
@@ -475,6 +483,7 @@ final class Usecode {
                 say("Michael and Marney depart.");
             } else if (find(797, -1, 62) == null) {
                 state.setFlag(MARNEY_GONE);
+                state.setFlag(FAILED_QUENTON_QUEST);
                 say("You have no proof. Marney leaves with Michael.");
             } else {
                 say("Marney reads the bloodstained letter and collapses. Michael flees.");

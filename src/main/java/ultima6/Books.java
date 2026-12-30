@@ -27,12 +27,18 @@ final class Books {
                     }
                     state.setFlag(Usecode.READ_BALLOON_PLANS);
                 }
+                case 62 ->
+                    state.setFlag(Usecode.READ_MICHAELS_SCROLL);
                 case 73 ->
                     state.setFlag(Usecode.SOLVED_CHUCKLES_QUEST);
             }
         }
         if (item.shapeIndex == 642 && item.quality == 26 || item.shapeIndex == 1171 && item.quality == 8) {
             state.setFlag(Usecode.LEARNED_MANTRA_SPIRITUALITY);
+        }
+        if (item.shapeIndex == Inventory.BOOK_OF_PROPHECIES && state.flag(Usecode.MARIAH_READ_TABLET)) {
+            return List.of("The Book of Prophecies", "Mariah's translation identifies the Avatar as the false prophet. "
+                    + "The gargoyles fear that their world will be lost unless the Codex is restored.");
         }
         if (state.flag(Usecode.READ_GARGISH_SCROLL)) {
             if (item.shapeIndex == 1230) {

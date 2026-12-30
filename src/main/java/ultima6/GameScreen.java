@@ -35,7 +35,6 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
     private boolean inside;
     private boolean roofs;
     private float delay;
-    private Npc candidate;
     private ObjectEntry targetingItem;
 
     GameScreen(Ultima6 app, GameData game) {
@@ -122,6 +121,14 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
         if (!click) {
             return;
         }
+        if (targetingItem.shapeIndex == 662) {
+            if (inside) {
+                panel.notice(items.fish(targetingItem, tileX, tileY));
+                targetingItem = null;
+                app.upload(game, roofs);
+            }
+            return;
+        }
         if (UsecodeItems.tool(targetingItem.shapeIndex)) {
             panel.notice(items.target(targetingItem, picked instanceof ObjectEntry item ? item : null));
             targetingItem = null;
@@ -158,6 +165,9 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
             active = session.advance();
         } else {
             String option = click ? panel.topicAt(mouse.x, mouse.y) : null;
+            if (pressed(Keys.J) && choices.contains("join")) {
+                option = "join";
+            }
             for (int i = 0; i < choices.size() && i < 9; i++) {
                 if (pressed(Keys.NUM_1 + i)) {
                     option = choices.get(i);
@@ -167,10 +177,9 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
                 return;
             }
             active = session.choose(option);
-            if (session instanceof Usecode.Shrine) {
-                app.upload(game, roofs);
-            }
         }
+        // Conversations can move actors, change the party or alter nearby objects.
+        app.upload(game, roofs);
         if (active) {
             panel.conversation(game.art, session);
         } else {
@@ -226,6 +235,8 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
             message = "This shrine is not free.";
         } else if (item.shapeIndex == Shapes.FORCEFIELD || game.inventory.protectingField(item) != null) {
             message = "A force field protects the moonstone. Use the matching rune from your inventory.";
+        } else if (UsecodeItems.cube(item)) {
+            message = game.usecode.items.activateCube(item);
         } else if (UsecodeItems.usable(item.shapeIndex)) {
             message = game.usecode.items.use(item);
         } else if (game.inventory.container(item)) {
@@ -310,14 +321,15 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
         if (!click) {
             return;
         }
-        candidate = null;
+
         stop();
         if (!inside || item == null || item instanceof Npc) {
             actions.reset();
         }
         if (hit instanceof String) {
             openDialog((String) hit);
-        } else if (item instanceof Npc && game.members.contains(item) && item != game.npcs.get(6)) {
+        } else if (item instanceof Npc && game.members.contains(item) && item != game.npcs.get(6)
+                && (item == game.avatar || !(Gdx.input.isKeyPressed(Keys.SHIFT_LEFT) || Gdx.input.isKeyPressed(Keys.SHIFT_RIGHT)))) {
             openInventory(item);
         } else if (item instanceof Npc) {
             if (movement.walkTo(item.x, item.y, 3)) {
@@ -372,19 +384,11 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
             dirty |= dragging;
             actions.reset();
             dragging = false;
-        } else if (held == null && (pressed(Keys.H) || pressed(Keys.J))) {
+        } else if (held == null && pressed(Keys.H)) {
             stop();
-            String message;
-            if (pressed(Keys.H)) {
-                candidate = null;
-                game.simulation.advanceMinutes(60, true);
-                message = "One hour passes.";
-            } else {
-                message = candidate == null ? "Click a companion first." : game.simulation.recruit(candidate);
-                candidate = null;
-            }
+            game.simulation.advanceMinutes(60, true);
             panel.party(game, game.art);
-            panel.notice(message);
+            panel.notice("One hour passes.");
             dirty = true;
         } else if (held == null && (pressed(Keys.I) || pressed(Keys.Z) || pressed(Keys.G))) {
             stop();
@@ -409,7 +413,7 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
 
     private void walk(float delta) throws IOException {
         int oldHour = minute() / 60;
-        dirty |= game.simulation.update(delta, target != null ? target : candidate);
+        dirty |= game.simulation.update(delta, target);
         if (minute() / 60 != oldHour) {
             panel.party(game, game.art);
         }
@@ -418,7 +422,6 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
         boolean keyboard = dx != 0 || dy != 0;
         if (keyboard) {
             actions.reset();
-            candidate = null;
             movement.cancel();
             pending = target = null;
         }
@@ -435,7 +438,7 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
             if (movement.relocated) {
                 actions.reset();
                 stop();
-                hovered = candidate = null;
+                hovered = null;
                 panel.party(game, game.art);
             }
             String notice = game.eggs.notice();
@@ -455,11 +458,6 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
                 target = null;
                 if (npc.scriptFlags.get(1) && !game.simulation.eligible(npc)) {
                     panel.notice(npc.name + " is asleep.");
-                    return;
-                }
-                if (game.simulation.eligible(npc)) {
-                    candidate = npc;
-                    panel.notice("Press J to invite " + npc.name + " to join the party.");
                     return;
                 }
                 session = game.usecode.interact(npc, minute());

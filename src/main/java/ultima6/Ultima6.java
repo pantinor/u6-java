@@ -2,6 +2,7 @@ package ultima6;
 
 import com.badlogic.gdx.Game;
 import com.badlogic.gdx.Gdx;
+import com.badlogic.gdx.audio.Music;
 import com.badlogic.gdx.Screen;
 import com.badlogic.gdx.backends.lwjgl.LwjglApplication;
 import com.badlogic.gdx.backends.lwjgl.LwjglApplicationConfiguration;
@@ -18,12 +19,16 @@ import java.nio.IntBuffer;
 public class Ultima6 extends Game {
 
     public static final int SCREEN_WIDTH = 1456, SCREEN_HEIGHT = 912, MAP_VIEWPORT_DIM = 768;
-    enum Start { CASTLE, HOUSE, INTRO }
+
+    enum Start {
+        CASTLE, HOUSE
+    }
 
     final FitViewport viewport = new FitViewport(SCREEN_WIDTH, SCREEN_HEIGHT);
     SpriteBatch batch;
     ConversationPanel panel;
 
+    private Music music;
     private ShapeArchive art;
     private GameData session;
     private Texture backdrop;
@@ -49,12 +54,43 @@ public class Ultima6 extends Game {
         buffer = new Pixmap(GameData.WIDTH, GameData.HEIGHT, Pixmap.Format.RGBA8888);
         rgba = buffer.getPixels().order(ByteOrder.BIG_ENDIAN).asIntBuffer();
         mapTexture = new Texture(buffer);
-        menu();
+        cinematic(Intro.Part.OPENING);
+    }
+
+    void cinematic(Intro.Part part) {
+        try {
+            replaceScreen(new IntroScreen(this, part, new IntroArt()), null);
+        } catch (IOException failure) {
+            Gdx.app.error("Ultima6", "Cannot load static/intro.dat", failure);
+            menu();
+        }
+    }
+
+    void playMusic(String track) {
+        stopMusic();
+        try {
+            music = Gdx.audio.newMusic(Gdx.files.classpath("music/" + track + ".ogg"));
+            music.setLooping(true);
+            music.setVolume(0.55f);
+            music.play();
+        } catch (RuntimeException e) {
+            stopMusic();
+            Gdx.app.error("Ultima6", "Unable to play " + track, e);
+        }
+    }
+
+    private void stopMusic() {
+        if (music != null) {
+            music.dispose();
+            music = null;
+        }
     }
 
     void menu() {
         try {
-            if (art == null) art = new ShapeArchive();
+            if (art == null) {
+                art = new ShapeArchive();
+            }
             if (backdrop == null) {
                 // Keep only the rendered castle, never a live game behind the menu.
                 try (var preview = GameDataLoader.newGame(art, false)) {
@@ -78,13 +114,18 @@ public class Ultima6 extends Game {
         Screen next;
         try {
             game = GameDataLoader.newGame(art, location != Start.CASTLE);
-            if (!name.isBlank()) game.avatar.name = name.strip();
-            next = location == Start.INTRO ? new IntroScreen(this, game) : new GameScreen(this, game);
+            if (!name.isBlank()) {
+                game.avatar.name = name.strip();
+            }
+            next = new GameScreen(this, game);
         } catch (IOException | RuntimeException failure) {
-            if (game != null) game.close();
+            if (game != null) {
+                game.close();
+            }
             loadFailed(failure);
             return;
         }
+        stopMusic();
         replaceScreen(next, game);
     }
 
@@ -97,8 +138,12 @@ public class Ultima6 extends Game {
     private void replaceScreen(Screen next, GameData nextSession) {
         Screen previous = getScreen();
         setScreen(next);
-        if (previous != null) previous.dispose();
-        if (session != null) session.close();
+        if (previous != null) {
+            previous.dispose();
+        }
+        if (session != null) {
+            session.close();
+        }
         session = nextSession;
     }
 
@@ -133,8 +178,11 @@ public class Ultima6 extends Game {
 
     @Override
     public void dispose() {
+        stopMusic();
         replaceScreen(null, null);
-        if (backdrop != null) backdrop.dispose();
+        if (backdrop != null) {
+            backdrop.dispose();
+        }
         panel.dispose();
         mapTexture.dispose();
         buffer.dispose();

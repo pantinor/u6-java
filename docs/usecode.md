@@ -32,10 +32,16 @@ All 241 explicit global flag assignments are checked against Usecode.java. FENTR
 | --- | --- | --- |
 | Shared state | Game-scoped flags, one-time XP, karma, party inventory searches, nearby objects, creation and removal, delayed actions and map exit cleanup | Check individual script side effects and persistence through future save/load |
 | Orb | Knowledge requirement, target offsets, destination restrictions, timed gate, entry and map travel | Compare every destination and blocked landing against the mod |
-| Shrines | Eight rune and field pairings, mantra checks, XP, stone collection, meditation and training | Verify all NPC paths for learning mantras in normal play |
-| Gargoyle quest | Principle statues, Singularity, stone insertion, lens placement and removal, Codex reading and Vortex readiness | Complete the final Codex return sequence and endgame |
-| Text and tools | Scrolls, signs, tombstones, Gargish translations, quest reading, balloon assembly, fire, lamps, cutting, digging and selected other tools | Vehicle movement, fishing, magic and remaining object-specific effects |
-| NPCs | Weekly caravan schedule, selected schedule changes, docks conversation with proof and failure branches | Full NPC dialogue parity and multi-stage quest playthroughs remain open |
+| Shrines | Eight rune acquisition paths, mantra lessons, Artisans' Guild, shrine fields, XP, stone collection, meditation and training | Verify alternate paths and reachability on foot |
+| Gargoyle quest | Principle statues, Singularity, stone insertion, lens repair and placement, Codex reading and confirmed return to the Void | Ending cinematic and credits |
+| Text and tools | Scrolls, signs, tombstones, translations, quest reading, balloon assembly, fire, lamps, cutting, digging, fishing and cooking | Vehicle movement, magic and remaining object-specific effects |
+| NPCs | Town conversations, recruitment, trade, inns, healing, training, weekly caravan, Quenton investigation and docks outcomes | Some NPCs have only basic topics. Dialogue, prices and side effects still need comparison with individual scripts |
+
+## Playing phases 6.5–6.7
+
+- **6.5 — Conversations.** Click an NPC and choose topics by mouse or number keys. Press J when the join topic is available. Shift-click a companion on the map to talk while they are in the party. A normal click usually opens inventory. On a fresh Britannia map, 200 NPC IDs opened a session, including restricted greetings. This counts entry points, not complete scripts.
+- **6.6 — Quest progression.** Learn mantras from townspeople and collect the runes. The guild route involves buying a yew log, sawing boards, making panpipes and learning Stones. Sherry can fetch the nearby Rune of Valor without switching player control. For Quenton's investigation, follow the witness lead to Rinaldo, then ask Michael for evidence. The conversation supplies the letter because no matching placed letter was found in the packaged maps.
+- **6.7 — Objects and events.** Equip a fishing rod, use it and click nearby water. Fishing can succeed without a fish sprite. At the Codex, place both lenses and the filled Vortex Cube, then double-click the placed cube. Declining leaves the Codex in place. Accepting removes it and prevents a repeat return.
 
 ## Scripted triggers
 
@@ -48,18 +54,19 @@ The JSON eggHandler field checks for a matching Java switch case in a candidate 
 | 3012, 3013, 3016, 3023 | Michael and Marney, boat departure and NPC relocation |
 | 3008, 3017–3021, 3024, 3026, 3028, 3041–3042, 3044, 3046 | Companion, castle, rune, book and quest events, some limited to notices or flag changes |
 | 3030–3031, 3033–3035, 3037–3039, 3045 | Wrong, Sutek, Control, cube clue and Tomb of Kings puzzles |
+| 3027 | Chuckles warns about the shortcut. The original punishment is omitted |
 | 3043 | Volcano notices only. Damage and visual effects remain open |
 | 3047–3049, 3051 | Guardians, lenses and Vortex readiness |
 
 ### Open bindings
 
 - Type 5 eggs in the packaged maps also reference 0, 1722, 1724, 3015, 3331 and 3334. Identify their intended behavior before assigning handlers. Zero may be a placeholder.
-- The intro runs separately. Dungeon eggs 3335 and 3336 have no direct dispatch. The 3027 anti-cheat script is also unbound.
-- Review helper and cutscene calls 3009, 3040 and 3059 separately. They have no matching direct egg case. In particular, checking Vortex readiness does not send the Codex to the Void.
+- The opening and rescue run separately. Dungeon eggs 3335 and 3336 have no direct dispatch. The gypsy sequence remains open.
+- Ship creation (3009) and Gargoyle spawning (3040) are deferred. The player initiates the Codex return through the cube instead of direct egg dispatch for 3059.
 - Combat is deferred. This includes 3006, 3007, 3022, 3025 and 3029, plus creature spawning and damage.
 
 ## Verification
 
-Run `mvn clean package`. UsecodeTest exercises actual map objects and also seeds quest prerequisites directly. It covers all eight shrines, Orb travel and expiry, placements and map changes, Singularity, item and reading effects, picking while dragging, baking, the weekly caravan and the docks evidence branch. These tests do not establish a complete start-to-finish playthrough.
+Run `mvn clean package`. UsecodeTest earns the eight runes and mantras through conversations and map objects, frees the shrines, obtains the lenses and checks both Codex decisions. It invokes sessions directly and moves the party between locations. This leaves travel, timing and manual discovery to playtesting. Focused tests also use seeded prerequisites to isolate inventory, trading, crafting, scheduling and quest outcomes.
 
 For a desktop check, single-click a lamp and check its name and unchanged frame. Double-click it to change the frame. Drag a movable object over another and check the underlying target. Use a rune from inventory, select its shrine field, enter the learned mantra and accept the moonstone.

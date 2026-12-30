@@ -144,7 +144,13 @@ final class StartScreen extends ScreenAdapter {
         }
     }
 
+    @Override
+    public void show() {
+        app.playMusic("ultima");
+    }
+
     private void naming(boolean value) {
+        app.playMusic(value ? "create" : "ultima");
         name.setVisible(value);
         Gdx.input.setInputProcessor(value ? stage : null);
         stage.setKeyboardFocus(value ? name : null);
@@ -240,7 +246,7 @@ final class StartScreen extends ScreenAdapter {
                     : enter || pressed(Keys.SPACE) ? selected : click ? row : -1;
             switch (choice) {
                 case 0 ->
-                    app.start(Start.INTRO);
+                    app.cinematic(Intro.Part.RESCUE);
                 case 1 ->
                     naming(true);
                 case 2 ->

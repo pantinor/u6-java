@@ -66,13 +66,15 @@ final class ConversationPanel implements Disposable {
         keys.row();
         shortcut(keys, "Click", "Inspect or talk");
         shortcut(keys, "2 clicks", "Use object");
-        shortcut(keys, "1-9", "Choose topic");
         keys.row();
         shortcut(keys, "I", "Inventory");
         shortcut(keys, "Right", "Walk");
         keys.row();
         shortcut(keys, "H", "Wait one hour");
         shortcut(keys, "J", "Invite companion");
+        keys.row();
+        shortcut(keys, "1-9", "Choose topic");
+        shortcut(keys, "Shift", "Click ally to talk");
         shortcuts.add(keys).growX();
         text.setWrap(true);
         text.setAlignment(Align.topLeft);
@@ -168,11 +170,6 @@ final class ConversationPanel implements Disposable {
         setMinute(world.simulation.gameMinutes());
     }
 
-    void narration(ShapeArchive art, int startMinute) {
-        speaker(art, 0, "Avatar", "Press Enter or Space to continue");
-        setMinute(startMinute);
-    }
-
     private void speaker(ShapeArchive art, int id, String name, String hint) {
         title.setText("Conversation");
         panel.clearChildren();
@@ -200,7 +197,7 @@ final class ConversationPanel implements Disposable {
         var choices = session.choices();
         speaker(art, session.speaker.id, session.speakerName(), choices.isEmpty()
                 ? "Click or press Space to continue    Esc to close" : "Choose a topic    Esc to close");
-        setText(session.text());
+        text.setText(session.text());
         Table buttons = new Table();
         var style = new TextButton.TextButtonStyle(skin.get(TextButton.TextButtonStyle.class));
         style.font = skin.getFont("hud18");
@@ -224,10 +221,6 @@ final class ConversationPanel implements Disposable {
             }
         }
         return null;
-    }
-
-    void setText(String message) {
-        text.setText(message);
     }
 
     void toggleShortcuts() {
