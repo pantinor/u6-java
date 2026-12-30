@@ -168,4 +168,15 @@ public class WorldSystemsTest {
         assertSame(resident.currentChunk, home);
         assertEquals(java.util.Collections.frequency(home.objects, resident), 1);
     }
+
+    @Test
+    public void doorsBlockTheWholeHeightButNotTheNextStorey() {
+        var terrain = new NavigationMap.Terrain();
+        terrain.floors[0] = 1 | 2 | (1 << 5);
+        terrain.door(0, 0, 5, new NavigationMap.Swing(0, 0, 1, 1));
+        var map = new NavigationMap(new NavigationMap.Terrain[]{terrain}, true, 0);
+        assertEquals(map.standing(0, 0, 1, false), -1);
+        assertEquals(map.standing(0, 0, 1, true), 0);
+        assertEquals(map.standing(0, 0, 5, false), 5);
+    }
 }

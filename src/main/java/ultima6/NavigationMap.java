@@ -22,6 +22,19 @@ final class NavigationMap {
         // Each bit represents one lift. Solid volume and support are independent.
         final int[] solid = new int[256], floors = new int[256], ceilings = new int[256];
         final Map<Integer, Swing> doors = new HashMap<>();
+        private int[] closed;
+
+        void door(int cell, int lift, int height, Swing swing) {
+            if (closed == null) closed = new int[256];
+            int volume = ((1 << height) - 1) << lift;
+            closed[cell] |= volume;
+            if (doors.putIfAbsent(cell + 256 * lift, swing) != null) solid[cell] |= volume;
+        }
+
+        boolean blockedByDoor(int cell, int lift, boolean mayOpen) {
+            if (closed == null || (closed[cell] & (15 << lift)) == 0) return false;
+            return !mayOpen || !doors.containsKey(cell + 256 * lift);
+        }
     }
 
     private final Terrain[] chunks;
@@ -64,7 +77,7 @@ final class NavigationMap {
             int z = Integer.numberOfTrailingZeros(levels);
             levels &= levels - 1;
             if (Math.abs(z - from) >= HEIGHT || (blocked & (15 << z)) != 0) continue;
-            if (!doors && !t.doors.isEmpty() && t.doors.containsKey(i + 256 * z)) continue;
+            if (t.blockedByDoor(i, z, doors)) continue;
             if (best < 0 || Math.abs(from - z) < Math.abs(from - best)) best = z;
         }
         return best;

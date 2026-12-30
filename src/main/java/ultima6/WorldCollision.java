@@ -76,7 +76,8 @@ final class WorldCollision {
                             if (info.isDoor() && (o.frameIndex & 3) == 0 && ItemInteraction.pairedDoor(o.shapeIndex) >= 0) {
                                 var open = game.records.get(ItemInteraction.pairedDoor(o.shapeIndex));
                                 var swing = new Swing(o.x, o.y, open.get3dXtiles(o.frameIndex ^ 1), open.get3dYtiles(o.frameIndex ^ 1));
-                                if (t.doors.put(i + 256 * o.z, swing) == null) continue;
+                                t.door(i, o.z, h, swing);
+                                continue;
                             }
                             if (info.isSolid()) t.solid[i] |= ((1 << h) - 1) << o.z;
                             if (surface && o.z + h < 28) t.floors[i] |= 1 << (o.z + h);
