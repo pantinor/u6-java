@@ -1,0 +1,49 @@
+package ultima6;
+
+import ultima6.GameData.ObjectEntry;
+
+final class ItemNames {
+
+    private ItemNames() {
+    }
+
+    static String name(ObjectEntry item) {
+        if (item instanceof NpcLoader.Npc) {
+            return ((NpcLoader.Npc) item).name;
+        }
+        int shape = item.shapeIndex, frame = item.frameIndex & 31;
+        String override = ShapeInfo.getFrameName(shape, frame, item.quality);
+        if (override != null) {
+            return format(override.trim(), item.quantity);
+        }
+        int id = -1;
+        if (shape == Shapes.FOOD) {
+            id = 11 + frame;
+        }
+        if (shape == Shapes.REAGENTS && frame < 8) {
+            id = frame;
+        }
+        if (shape == Shapes.AMULET && frame < 3) {
+            id = 8 + frame;
+        }
+        if (shape == Shapes.SEXTANT && frame < 2) {
+            id = 44 - frame;
+        }
+        if (shape == Shapes.DESK_ITEM && frame <= 20) {
+            id = 45 + frame;
+        }
+        String raw = Shapes.MISC_NAMES.getOrDefault(id, Shapes.SHAPE_NAMES.getOrDefault(shape, "Item " + shape));
+        return format(raw.trim(), item.quantity);
+    }
+
+    static String format(String raw, int quantity) {
+        String[] parts = raw.split("/", -1);
+        if (parts.length != 4) {
+            return quantity <= 1 ? raw : quantity + " " + raw;
+        }
+        if (quantity > 1) {
+            return quantity + " " + parts[1] + parts[3];
+        }
+        return (parts[0].isEmpty() ? "" : parts[0] + " ") + parts[1] + parts[2];
+    }
+}

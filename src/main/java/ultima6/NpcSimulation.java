@@ -1,0 +1,633 @@
+package ultima6;
+
+import java.util.ArrayDeque;
+import java.util.HashSet;
+import java.util.Random;
+import java.util.Set;
+import ultima6.GameData.ObjectEntry;
+import ultima6.NpcLoader.Npc;
+import ultima6.NpcSchedules.Entry;
+
+/**
+ * U7 scheduling and formation rules applied to a single U6 map session.
+ */
+final class NpcSimulation implements AutoCloseable {
+
+    static final int ACTIVE_RADIUS = 40, INACTIVE_RADIUS = 48;
+    static final double STEP_SECONDS = .2, GAME_MINUTE_SECONDS = 5;
+    static final int STAND = 10, LOITER = 11, SLEEP = 14, WAIT = 15, SIT = 16, FOLLOW = 31;
+    private static final int[][] FORMATION = {
+        {-2, 2}, {2, 2}, {-4, 4}, {0, 4}, {4, 4}, {-2, 6}, {2, 6}
+    };
+    // Companion IDs from the mod's u6_npcs.uc.
+    private static final Set<Integer> COMPANIONS = Set.of(1, 3, 4, 5, 7, 8, 9, 27, 87, 138, 191, 221, 223, 232);
+    private final GameData game;
+    private final State[] states;
+    private final Set<ObjectEntry> furniture = new HashSet<>();
+    private int minute;
+    private double seconds, tick;
+    private final NpcTaskExecutor planner = new NpcTaskExecutor();
+    private boolean skipping, closed;
+
+    private static final class State {
+
+        final ActorMotion motion;
+        final Npc actor;
+        final Random random;
+        final ArrayDeque<NpcPathfinder.PathStep> path = new ArrayDeque<>();
+        NpcTaskExecutor.Request pending;
+
+        void cancelPath() {
+            pending = null;
+            path.clear();
+        }
+        Entry daily;
+        int x, y, phase, retry, cooldown;
+        boolean active, travel;
+        ObjectEntry station;
+
+        State(GameData game, Npc actor) {
+            this.actor = actor;
+            motion = new ActorMotion(game, actor);
+            random = new Random(0x7531L + actor.id);
+        }
+    }
+
+    NpcSimulation(GameData game) {
+        this.game = game;
+        minute = game.startMinute;
+        states = new State[game.npcs.size()];
+        for (Npc n : game.npcs) {
+            states[n.id] = new State(game, n);
+        }
+    }
+
+    int gameMinutes() {
+        return minute;
+    }
+
+    void start() {
+        game.collision.prepareNavigation();
+        for (State s : states) {
+            s.x = s.actor.x;
+            s.y = s.actor.y;
+        }
+        for (Npc n : game.members) {
+            n.schedule = FOLLOW;
+        }
+        schedules(false);
+    }
+
+    private static int distance(Npc n, int x, int y) {
+        return Math.max(Math.abs(n.x - x), Math.abs(n.y - y));
+    }
+
+    private void release(State s) {
+        furniture.remove(s.station);
+        s.station = null;
+        s.cancelPath();
+        s.cooldown = s.phase = s.retry = 0;
+        s.actor.scriptFlags.clear(1);
+    }
+
+    private void schedules(boolean skip) {
+        for (State s : states) {
+            Npc n = s.actor;
+            if (n.currentChunk == null || n.timetable.isEmpty() || game.members.contains(n) || n.hp <= 0) {
+                continue;
+            }
+            Entry entry = NpcSchedules.at(n, minute);
+            if (entry == null || entry.x >= GameData.SIZE || entry.y >= GameData.SIZE) {
+                continue;
+            }
+            if (entry != s.daily) {
+                release(s);
+                s.daily = entry;
+                n.schedule = entry.type;
+                s.x = entry.x;
+                s.y = entry.y;
+                s.travel = distance(n, s.x, s.y) > 1;
+                if (n.schedule != SLEEP && (n.frameIndex & 15) == 13) {
+                    s.motion.stand();
+                }
+            }
+            if (s.travel && (skip || distance(game.avatar, n.x, n.y) > INACTIVE_RADIUS
+                    && distance(game.avatar, s.x, s.y) > INACTIVE_RADIUS)) {
+                s.travel = !placeNear(s, s.x, s.y, 4);
+            }
+            if (!s.travel && n.schedule == SLEEP) {
+                n.scriptFlags.set(1);
+                s.motion.pose(n.frameIndex & 48, 13);
+            }
+            if (skip && !s.travel) {
+                s.cancelPath();
+                s.cooldown = 0;
+                activity(s);
+            }
+        }
+    }
+
+    boolean update(float delta, Npc conversationTarget) {
+        if (closed) {
+            return false;
+        }
+        seconds += delta;
+        tick += delta;
+        boolean dirty = false;
+        while (seconds >= GAME_MINUTE_SECONDS) {
+            seconds -= GAME_MINUTE_SECONDS;
+            advanceMinutes(1, false);
+            dirty = true;
+        }
+        dirty |= processCompletedPaths(conversationTarget);
+        if (tick < STEP_SECONDS) {
+            return dirty;
+        }
+        tick %= STEP_SECONDS;
+        for (State s : states) {
+            Npc n = s.actor;
+            if (n.currentChunk == null || n.hidden || n.hp <= 0) {
+                s.cancelPath();
+                continue;
+            }
+            if (n == conversationTarget || game.members.contains(n)) {
+                continue;
+            }
+            if (s.daily == null && (n.schedule != LOITER || !game.records.get(n.shapeIndex).isNpc())) {
+                continue;
+            }
+            int d = distance(game.avatar, n.x, n.y);
+            s.active = d <= (s.active ? INACTIVE_RADIUS : ACTIVE_RADIUS);
+            if (!s.active) {
+                s.cancelPath();
+                if (s.travel && distance(game.avatar, s.x, s.y) <= ACTIVE_RADIUS) {
+                    // Enter from outside the viewport when a distant routine leads here.
+                    int x = game.avatar.x + (n.x - game.avatar.x) * 35 / d;
+                    int y = game.avatar.y + (n.y - game.avatar.y) * 35 / d;
+                    dirty |= placeNear(s, x, y, 5);
+                } else if (s.travel && distance(game.avatar, s.x, s.y) > INACTIVE_RADIUS) {
+                    s.travel = !placeNear(s, s.x, s.y, 4);
+                    if (!s.travel && n.schedule == SLEEP) {
+                        n.scriptFlags.set(1);
+                        s.motion.pose(n.frameIndex & 48, 13);
+                    }
+                    dirty |= !s.travel;
+                }
+                continue;
+            }
+            if (s.pending != null) {
+                continue;
+            }
+            if (s.cooldown > 0) {
+                s.cooldown--;
+                continue;
+            }
+            dirty |= activity(s);
+        }
+        if (game.step == 0) {
+            dirty |= regroup();
+        }
+        return dirty;
+    }
+
+    void advanceMinutes(int amount, boolean skip) {
+        if (amount <= 0) {
+            return;
+        }
+        if (skip) {
+            beforeRelocation();
+        }
+        for (Npc member : game.members) {
+            for (var item : member.contents) {
+                if (item.shapeIndex != Shapes.LIT_TORCH || item.inventorySlot < 0) {
+                    continue;
+                }
+                int remaining = (item.quality == 0 ? 60 : item.quality) - amount;
+                if (remaining <= 0) {
+                    item.shapeIndex = Shapes.TORCH;
+                }
+                item.quality = remaining <= 0 ? 255 : remaining;
+            }
+        }
+        int previous = minute;
+        minute += amount;
+        for (int h = previous / 60; h < minute / 60; h++) {
+            for (Npc n : game.members) {
+                if (n.hp <= 0) {
+                    continue;
+                }
+                n.food = Math.max(0, n.food - 1);
+                if (n.food <= 9) {
+                    var food = game.inventory.partyFood();
+                    if (!food.isEmpty()) {
+                        game.inventory.eat(food.get(0), n);
+                    }
+                }
+            }
+        }
+        if (previous / 180 != minute / 180 || skip) {
+            skipping = skip;
+            try {
+                schedules(skip);
+            } finally {
+                skipping = false;
+            }
+        }
+    }
+
+    private boolean placeNear(State s, int x, int y, int radius) {
+        for (int r = 0; r <= radius; r++) {
+            for (int dy = -r; dy <= r; dy++) {
+                for (int dx = -r; dx <= r; dx++) {
+                    if (Math.max(Math.abs(dx), Math.abs(dy)) != r) {
+                        continue;
+                    }
+                    int tx = x + dx, ty = y + dy;
+                    if (!game.collision.passable(s.actor, tx, ty)) {
+                        continue;
+                    }
+                    s.cancelPath();
+                    game.place(s.actor, tx, ty, game.collision.lift(tx, ty, s.actor.z));
+                    s.motion.stand();
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private boolean activity(State s) {
+        Npc n = s.actor;
+        int type = n.schedule;
+        if (!s.path.isEmpty()) {
+            if (s.motion.step(s.path.remove())) {
+                return true;
+            }
+            s.cancelPath();
+        }
+        if (s.travel) {
+            int tolerance = game.collision.passable(n, s.x, s.y) ? 0 : 1;
+            if (distance(n, s.x, s.y) <= tolerance) {
+                s.travel = false;
+            } else {
+                return walk(s, s.x, s.y, tolerance);
+            }
+        }
+        s.cooldown = 5 + s.random.nextInt(6);
+        int phase = s.phase++;
+        switch (type) {
+            case WAIT:
+            case STAND:
+            case 0:
+            case 24:
+                return s.motion.stand();
+            case 1:
+            case 2:
+                int offset = phase % 2 == 0 ? 4 : -4;
+                return walk(s, s.x + (type == 1 ? offset : 0), s.y + (type == 2 ? offset : 0), 0);
+            case 3:
+            case 9:
+                return walk(s, game.avatar.x, game.avatar.y, 3);
+            case 4:
+                return s.motion.pose(Direction.values()[phase % 8].standingFrame(), 15);
+            case SLEEP:
+            case SIT:
+            case 26:
+            case 30:
+                return settle(s);
+            default:
+                int pose = workPose(type, phase);
+                if (pose >= 0) {
+                    if (s.station == null) {
+                        s.station = nearestStation(s, 12);
+                    }
+                    int facing = n.frameIndex & 48;
+                    if (s.station != null) {
+                        ObjectEntry o = s.station;
+                        if (distance(n, o.x, o.y) > 2) {
+                            return walk(s, o.x, o.y, 2);
+                        }
+                        facing = Direction.direction(o.x - n.x, o.y - n.y).standingFrame();
+                    }
+                    return s.motion.pose(facing, phase % 3 == 2 ? 0 : pose);
+                }
+                int range = type == 29 ? 8 : 4;
+                int x = s.x + s.random.nextInt(2 * range + 1) - range;
+                int y = s.y + s.random.nextInt(2 * range + 1) - range;
+                if (game.collision.passable(n, x, y)) {
+                    return walk(s, x, y, 0);
+                }
+                return s.motion.stand();
+        }
+    }
+
+    private boolean walk(State s, int x, int y, int tolerance) {
+        Npc n = s.actor;
+        if (distance(n, x, y) <= tolerance) {
+            return s.motion.stand();
+        }
+        request(s, x, y, tolerance, false);
+        return false;
+    }
+
+    private void request(State s, int x, int y, int tolerance, boolean follower) {
+        if (closed || skipping || s.pending != null) {
+            return;
+        }
+        var request = new NpcTaskExecutor.Request(s.actor, x, y, tolerance, !follower && s.travel, follower);
+        if (planner.submit(game.collision.snapshot(s.actor), request)) {
+            s.pending = request;
+            s.cooldown = 0;
+        } else {
+            s.cooldown = 1;
+        }
+    }
+
+    private boolean processCompletedPaths(Npc conversationTarget) {
+        var completed = new java.util.ArrayList<NpcTaskExecutor.Result>();
+        while (completed.size() < 16) {
+            var result = planner.poll();
+            if (result == null) {
+                break;
+            }
+            completed.add(result);
+        }
+        completed.sort(java.util.Comparator.comparingInt(result -> result.request.npcId));
+        boolean dirty = false;
+        for (var result : completed) {
+            var r = result.request;
+            State s = states[r.npcId];
+            if (s.pending != r) {
+                continue;
+            }
+            s.pending = null;
+            Npc n = s.actor;
+            if (n.currentChunk == null || n.hidden || n.hp <= 0 || n == conversationTarget
+                    || n.x != r.startX || n.y != r.startY || n.z != r.startZ
+                    || r.follower != game.members.contains(n)) {
+                continue;
+            }
+            if (r.follower) {
+                if (distance(game.avatar, r.goalX, r.goalY) > 2) {
+                    continue;
+                }
+                if (result.path != null && !result.path.isEmpty()) {
+                    s.path.add(result.path.get(0));
+                } else if (distance(n, game.avatar.x, game.avatar.y) > 32) {
+                    dirty |= placeNear(s, game.avatar.x, game.avatar.y, 6);
+                }
+                continue;
+            }
+            if (!s.active || distance(game.avatar, n.x, n.y) > INACTIVE_RADIUS
+                    || r.travel && (!s.travel || r.goalX != s.x || r.goalY != s.y)) {
+                continue;
+            }
+            if (result.path != null) {
+                s.retry = 0;
+                s.path.addAll(result.path);
+                if (result.path.isEmpty()) {
+                    s.travel = false;
+                }
+            } else {
+                s.cooldown = 5 + s.random.nextInt(6);
+                s.retry++;
+                if (s.travel && s.retry >= 3 && distance(game.avatar, n.x, n.y) > 28) {
+                    s.travel = !placeNear(s, r.goalX, r.goalY, 4);
+                    dirty |= !s.travel;
+                }
+                dirty |= s.motion.stand();
+            }
+        }
+        return dirty;
+    }
+
+    boolean hasPendingPaths() {
+        for (State s : states) {
+            if (s.pending != null) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    void arrived() {
+        schedules(false);
+    }
+
+    void beforeRelocation() {
+        for (State s : states) {
+            s.cancelPath();
+            s.active = false;
+        }
+    }
+
+    @Override
+    public void close() {
+        closed = true;
+        beforeRelocation();
+        planner.close();
+    }
+
+    private static int workPose(int type, int phase) {
+        switch (type) {
+            case 5:
+                return 3;
+            case 6:
+                return 12;
+            case 28:
+                return 14;
+            case 8:
+            case 13:
+            case 18:
+            case 19:
+            case 21:
+                return phase % 2 == 0 ? 4 : 6;
+            default:
+                return -1;
+        }
+    }
+
+    private static boolean workstation(int type, int shape) {
+        switch (type) {
+            case 13:
+                return shape == 991 || shape == 739 || shape == 431; // anvil, firepit, bellows
+            case 18:
+                return shape == 664 || shape == 831; // stove, oven
+            case 19:
+                return shape == 651 || shape == 261; // spinning wheel, loom
+            case 21:
+                return shape == 995; // cauldron
+            case 28:
+                return shape == 697; // podium
+            default:
+                return false;
+        }
+    }
+
+    private ObjectEntry nearestStation(State s, int radius) {
+        ObjectEntry best = null;
+        int nearest = radius + 1;
+        for (int cy = Math.max(0, s.y - radius) / 16; cy <= Math.min(GameData.SIZE - 1, s.y + radius) / 16; cy++) {
+            for (int cx = Math.max(0, s.x - radius) / 16; cx <= Math.min(GameData.SIZE - 1, s.x + radius) / 16; cx++) {
+                for (ObjectEntry item : game.chunkAt(cx * 16, cy * 16).objects) {
+                    int shape = item.shapeIndex, type = s.actor.schedule;
+                    boolean matches = type == SLEEP ? shape == 696 || shape == 1011 || shape == 363 || shape == 312
+                            : type == SIT || type == 26 || type == 30 ? shape == 873 || shape == 292
+                                    : workstation(type, shape);
+                    if (!matches || item.hidden || furniture.contains(item) || Math.abs(item.z - s.actor.z) > 4) {
+                        continue;
+                    }
+                    int d = Math.max(Math.abs(item.x - s.x), Math.abs(item.y - s.y));
+                    if (d < nearest) {
+                        best = item;
+                        nearest = d;
+                    }
+                }
+            }
+        }
+        return best;
+    }
+
+    private static final int[] SEAT_DX = {0, 1, 0, -1}, SEAT_DY = {-1, 0, 1, 0};
+
+    private boolean settle(State s) {
+        Npc n = s.actor;
+        boolean sleep = n.schedule == SLEEP;
+        int facing = n.frameIndex & 48;
+        if (s.station == null || s.station.currentChunk == null) {
+            furniture.remove(s.station);
+            s.station = nearestStation(s, 6);
+            if (s.station != null) {
+                furniture.add(s.station);
+            }
+        }
+        if (s.station != null) {
+            ObjectEntry f = s.station;
+            int dir = f.frameIndex & 3;
+            int x = sleep ? f.x : f.x + SEAT_DX[dir], y = sleep ? f.y : f.y + SEAT_DY[dir];
+            if (distance(n, x, y) > (sleep ? 2 : 1) && s.retry < 2) {
+                return walk(s, x, y, sleep ? 2 : 0);
+            }
+            facing = sleep ? (f.shapeIndex == 696 ? 32 : 0)
+                    : Direction.direction(SEAT_DX[dir], SEAT_DY[dir]).standingFrame();
+        }
+        n.scriptFlags.set(1, sleep);
+        int pose = sleep ? 13 : n.schedule == 26 && s.phase % 3 == 0 ? 3 : 10;
+        return s.motion.pose(facing, pose);
+    }
+
+    boolean eligible(Npc n) {
+        return COMPANIONS.contains(n.id) && n.currentChunk != null && n.hp > 0 && !game.members.contains(n);
+    }
+
+    String recruit(Npc actor) {
+        if ((!eligible(actor) && actor.id != 6) || game.members.contains(actor) || actor.hp <= 0 || game.npcs.get(actor.id) != actor) {
+            return "That companion cannot join.";
+        }
+        if (distance(game.avatar, actor.x, actor.y) > 3 || Math.abs(actor.z - game.avatar.z) > 3) {
+            return "Move closer to " + actor.name + ".";
+        }
+        if (game.members.size() >= 8) {
+            return "The party is full.";
+        }
+        State s = states[actor.id];
+        release(s);
+        game.members.add(actor);
+        if (actor.id == 6) game.usecode.setFlag(1388);
+        actor.schedule = FOLLOW;
+        actor.met = true;
+        s.motion.stand();
+        return actor.name + " joined the party.";
+    }
+
+    void dismiss(Npc n) {
+        if (n == game.avatar || !game.members.remove(n)) {
+            return;
+        }
+        State s = states[n.id];
+        release(s);
+        if (n.id == 6) game.globalFlags[1388] = 0;
+        n.guarded = false;
+        s.daily = null;
+        s.x = n.x;
+        s.y = n.y;
+        s.travel = false;
+        n.schedule = LOITER;
+        s.motion.stand();
+        schedules(false);
+        s.cooldown = 25;
+    }
+
+    void follow(int previousX, int previousY) {
+        for (int i = 1; i < game.members.size(); i++) {
+            Npc n = game.members.get(i);
+            if (n.x == game.avatar.x && n.y == game.avatar.y) {
+                states[n.id].cancelPath();
+                game.place(n, previousX, previousY, game.collision.lift(previousX, previousY, n.z));
+            } else {
+                followStep(states[n.id], i);
+            }
+        }
+    }
+
+    private boolean regroup() {
+        boolean changed = false;
+        for (int i = 1; i < game.members.size(); i++) {
+            State s = states[game.members.get(i).id];
+            if (distance(s.actor, game.avatar.x, game.avatar.y) > FORMATION[i - 1][1] + 1) {
+                changed |= followStep(s, i);
+            } else {
+                s.cancelPath();
+                changed |= s.motion.stand();
+            }
+        }
+        return changed;
+    }
+
+    private boolean followStep(State s, int index) {
+        Npc n = s.actor, avatar = game.avatar;
+        int distance = distance(n, avatar.x, avatar.y);
+        if (distance > 72) {
+            return placeNear(s, avatar.x, avatar.y, 6);
+        }
+        int[] slot = FORMATION[index - 1];
+        int right = slot[0], behind = slot[1];
+        int x = avatar.x, y = avatar.y;
+        switch (game.facing) {
+            case 48:
+                x -= behind;
+                y += right;
+                break;
+            case 16:
+                x -= right;
+                y -= behind;
+                break;
+            case 32:
+                x += behind;
+                y -= right;
+                break;
+            default:
+                x += right;
+                y += behind;
+        }
+        int dx = x - n.x, dy = y - n.y;
+        if (dx == 0 && dy == 0) {
+            s.cancelPath();
+            return s.motion.stand();
+        }
+        if (s.motion.step(Direction.direction(dx, dy)) || dx != 0 && dy != 0
+                && (s.motion.step(Direction.direction(dx, 0)) || s.motion.step(Direction.direction(0, dy)))) {
+            s.cancelPath();
+            return true;
+        }
+        if (distance <= behind + 1) {
+            s.cancelPath();
+            return s.motion.stand();
+        }
+        if (!s.path.isEmpty() && s.motion.step(s.path.remove())) {
+            return true;
+        }
+        request(s, avatar.x, avatar.y, 2, true);
+        return s.motion.stand();
+    }
+}

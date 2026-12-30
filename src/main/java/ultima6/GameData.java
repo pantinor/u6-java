@@ -1,0 +1,452 @@
+package ultima6;
+
+import java.nio.ByteBuffer;
+import java.util.ArrayList;
+import java.util.BitSet;
+import java.util.List;
+import ultima6.NpcLoader.Npc;
+import ultima6.Shapes.ShapeClass;
+
+/**
+ * One mutable session. Terrain templates and shape definitions belong to the
+ * shared archive.
+ */
+final class GameData {
+
+    static final int REGIONS_PER_AXIS = 12, CHUNKS_PER_REGION = 16, TILES_PER_CHUNK = 16;
+    static final int SIZE = REGIONS_PER_AXIS * CHUNKS_PER_REGION * TILES_PER_CHUNK;
+    static final int WIDTH = Ultima6.MAP_VIEWPORT_DIM / 2, HEIGHT = WIDTH;
+    final ShapeArchive art;
+    final List<ShapeRecord> records;
+    Region[][] regions = new Region[REGIONS_PER_AXIS][REGIONS_PER_AXIS];
+    final List<Npc> npcs;
+    final List<Npc> members;
+    final Npc avatar;
+    WorldMap worldMap;
+    final WorldTransition travel = new WorldTransition(this);
+    final EggHatcher eggs = new EggHatcher(this);
+    final int startMinute;
+    final UsecodeWorld usecode;
+    final Inventory inventory;
+    final NpcSimulation simulation;
+    WorldCollision collision = new WorldCollision(this);
+    final U7MapRenderer renderer = new U7MapRenderer(this);
+    final byte[] globalFlags;
+    private final List<ObjectEntry> objects = new ArrayList<>();
+    int step, facing = 16;
+    private ObjectEntry gate;
+
+    GameData(ShapeArchive art, List<Npc> npcs, WorldMap worldMap, byte[] flags) {
+        this.art = art;
+        this.records = art.records;
+        this.npcs = npcs;
+        this.worldMap = worldMap;
+        this.globalFlags = flags;
+        this.avatar = npcs.get(0);
+        startMinute = worldMap == WorldMap.DUNGEONS_1 ? 17 * 60 : 9 * 60;
+        members = new ArrayList<>(worldMap == WorldMap.BRITANNIA
+                ? List.of(avatar, npcs.get(3), npcs.get(1), npcs.get(4)) : List.of(avatar));
+        for (Npc npc : npcs) {
+            register(npc);
+        }
+        inventory = new Inventory(this);
+        usecode = new UsecodeWorld(this);
+        simulation = new NpcSimulation(this);
+    }
+
+    void register(ObjectEntry object) {
+        if (object.objectId != 0) {
+            throw new IllegalStateException("Already registered");
+        }
+        objects.add(object);
+        object.objectId = objects.size();
+        for (ObjectEntry child : object.contents) {
+            register(child);
+        }
+    }
+
+    ObjectEntry object(int id) {
+        return id > 0 && id <= objects.size() ? objects.get(id - 1) : null;
+    }
+
+    void discardAfter(int count) {
+        objects.subList(count, objects.size()).clear();
+    }
+
+    int objectCount() {
+        return objects.size();
+    }
+
+    Chunk chunkAt(int x, int y) {
+        return regions[y >>> 8][x >>> 8].chunks[(y >>> 4) & 15][(x >>> 4) & 15];
+    }
+
+    Shape tileAt(int x, int y) {
+        return chunkAt(x, y).shapes[(y & 15) * 16 + (x & 15)];
+    }
+
+    boolean teleport(int x, int y) {
+        return travel.to(worldMap, x, y, 0);
+    }
+
+    boolean land(int x, int y, int lift) {
+        if (x < 0 || y < 0 || x >= SIZE || y >= SIZE) {
+            return false;
+        }
+        record Landing(int x, int y, int z) {}
+        List<Landing> landing = new ArrayList<>();
+        for (int radius = 0; radius <= 8 && landing.size() < members.size(); radius++) {
+            for (int dy = -radius; dy <= radius; dy++) {
+                for (int dx = -radius; dx <= radius; dx++) {
+                    if (Math.max(Math.abs(dx), Math.abs(dy)) != radius) {
+                        continue;
+                    }
+                    int tx = x + dx, ty = y + dy;
+                    int z = collision.landing(avatar, tx, ty, lift);
+                    if (z >= 0) {
+                        landing.add(new Landing(tx, ty, z));
+                    }
+                }
+            }
+        }
+        if (landing.size() < members.size()) {
+            return false;
+        }
+        simulation.beforeRelocation();
+        for (int i = 0; i < members.size(); i++) {
+            var tile = landing.get(i);
+            members.get(i).map = worldMap.id;
+            place(members.get(i), tile.x(), tile.y(), tile.z());
+        }
+        return true;
+    }
+
+    void place(ObjectEntry object, int x, int y, int z) {
+        if (object(object.objectId) != object) {
+            throw new IllegalArgumentException("Object belongs to another session");
+        }
+        if (x < 0 || y < 0 || x >= SIZE || y >= SIZE) {
+            throw new IllegalArgumentException("Tile outside map");
+        }
+        Chunk next = chunkAt(x, y);
+        if (object.owner != null) {
+            throw new IllegalStateException("Cannot place a contained item");
+        }
+        if (object.currentChunk != next) {
+            if (object.currentChunk != null) {
+                object.currentChunk.objects.remove(object);
+            }
+            object.currentChunk = next;
+            next.objects.add(object);
+        }
+        object.x = x;
+        object.y = y;
+        object.z = z;
+    }
+
+    void show(Intro.Page page) {
+        place(avatar, page.x, page.y, collision.lift(page.x, page.y));
+        avatar.frameIndex = facing = 0;
+        if (page.gate && gate == null) {
+            gate = new ObjectEntry(779, 4);
+            register(gate);
+            place(gate, 889, 88, 0);
+        }
+        if (gate != null) {
+            gate.hidden = !page.gate;
+        }
+    }
+
+    static final class Region {
+
+        final int id;
+        final Chunk[][] chunks = new Chunk[CHUNKS_PER_REGION][CHUNKS_PER_REGION];
+
+        Region(int id) {
+            this.id = id;
+        }
+    }
+
+    static final class Chunk {
+
+        final int sx, sy, cx, cy, id;
+        final Shape[] shapes;
+        final List<ObjectEntry> objects = new ArrayList<>();
+
+        Chunk(int region, int index, int id, Shape[] terrain) {
+            sx = region % REGIONS_PER_AXIS;
+            sy = region / REGIONS_PER_AXIS;
+            cx = index % CHUNKS_PER_REGION;
+            cy = index / CHUNKS_PER_REGION;
+            this.id = id;
+            shapes = terrain;
+        }
+    }
+
+    static final class Shape {
+
+        final int shapeIndex, frameIndex;
+
+        Shape(int shapeIndex, int frameIndex) {
+            this.shapeIndex = shapeIndex;
+            this.frameIndex = frameIndex;
+        }
+    }
+
+    static final class Palette {
+
+        final int[] colors = new int[256];
+
+        Palette(ByteBuffer data) {
+            if (data.remaining() != 768) {
+                throw new IllegalArgumentException("Invalid palette");
+            }
+            for (int i = 0; i < colors.length; i++) {
+                int r = data.get() & 63, g = data.get() & 63, b = data.get() & 63;
+                colors[i] = r << 26 | g << 18 | b << 10 | 255;
+            }
+        }
+    }
+
+    static final class Xform {
+
+        final byte[] outputIndices = new byte[256];
+
+        Xform(ByteBuffer data) {
+            if (data.remaining() != 256) {
+                throw new IllegalArgumentException("Invalid transform");
+            }
+            data.get(outputIndices);
+        }
+    }
+
+    static final class Special {
+
+        final int type;
+        final byte[] data;
+
+        Special(int type, byte[] data) {
+            this.type = type;
+            this.data = data;
+        }
+    }
+
+    // NPCs, fixed objects, movable objects and inventory share identity and placement.
+    // Coordinates are absolute tiles in the world or gump offsets inside an owner.
+    static class ObjectEntry {
+
+        int objectId, x, y, z, shapeIndex, frameIndex;
+        int quality, quantity = 1, inventorySlot = -1, flags, usecode = -1;
+        boolean fixed, temporary, hidden, corpse;
+        int bodyNpc = -1;
+        int bargeWidth, bargeHeight;
+        Chunk currentChunk;
+        ObjectEntry owner;
+        final List<ObjectEntry> contents = new ArrayList<>();
+        final List<Special> specials = new ArrayList<>();
+        EggData egg;
+        Spellbook spellbook;
+        byte[] rawRecord;
+
+        ObjectEntry(int shape, int frame) {
+            shapeIndex = shape;
+            frameIndex = frame;
+        }
+
+        void contain(ObjectEntry item, int slot) {
+            if (item.owner != null || item.currentChunk != null) {
+                throw new IllegalStateException("Already placed");
+            }
+            for (ObjectEntry parent = this; parent != null; parent = parent.owner) {
+                if (parent == item) {
+                    throw new IllegalArgumentException("Containment cycle");
+                }
+            }
+            item.owner = this;
+            item.inventorySlot = slot;
+            contents.add(item);
+        }
+
+        ObjectEntry equipped(Equipment.Slot slot) {
+            for (ObjectEntry item : contents) {
+                if (item.inventorySlot == slot.id) {
+                    return item;
+                }
+            }
+            return null;
+        }
+
+        int stoneDestination;
+
+        void markStone(int x, int y, int lift) {
+            stoneDestination = 1 << 28 | lift << 24 | y << 12 | x;
+        }
+
+        // IREG stores the destination relative to a 256-tile superchunk.
+        void readStone(int xy, int region, int lift) {
+            quality = 0;
+            if (region < 144 && lift < 16 && (xy != 0 || region != 0)) {
+                markStone((region % 12) * 256 + (xy & 255), (region / 12) * 256 + (xy >>> 8), lift);
+            }
+        }
+    }
+
+    public static final class EggData {
+
+        public final int typeWord, probability, data1, data2;
+        int data3;
+
+        public EggData(int typeWord, int probability, int data1, int data2) {
+            this.typeWord = typeWord;
+            this.probability = probability;
+            this.data1 = data1;
+            this.data2 = data2;
+        }
+
+        public int type() {
+            return typeWord & 15;
+        }
+
+        public int criteria() {
+            return (typeWord >> 4) & 7;
+        }
+    }
+
+    static final class ShapeRecord {
+
+        int readyType = -1, armor = -1, damage = -1;
+        int armorImmunity, damageType;
+        int attackAnimation = 2;
+        int attackSound = -1;
+        int weaponUse, weaponRange, weaponBonus;
+        int ammo = -1, projectile = -1, missileSpeed = 3, rotation;
+        boolean returns, deleteDepleted, noBlocking, explodes;
+        Ammunition ammunition;
+        int weaponPowers, weaponUsecode;
+        boolean lucky, autoHit, noDamage;
+        boolean readySpell;
+        int weight, volume;
+
+        final int num;
+        final int[] tfa = new int[3], dims = new int[3];
+        final boolean occludes;
+        final int xDimension, yDimension;
+        MonsterData monster;
+
+        ShapeRecord(int num, byte[] attributes, byte[] dimensions, byte[] weights, BitSet mask) {
+            this.num = num;
+            for (int i = 0; i < 3; i++) {
+                int p = num * 3 + i;
+                tfa[i] = p < attributes.length ? attributes[p] & 255 : 0;
+            }
+            dims[0] = 1 + (tfa[2] & 7);
+            dims[1] = 1 + ((tfa[2] >> 3) & 7);
+            dims[2] = tfa[0] >> 5;
+            int p = (num - 150) * 2;
+            xDimension = p >= 0 && p < dimensions.length ? dimensions[p] & 255 : 0;
+            yDimension = p >= 0 && p + 1 < dimensions.length ? dimensions[p + 1] & 255 : 0;
+            if (num * 2 + 1 < weights.length) {
+                weight = weights[num * 2] & 255;
+                volume = weights[num * 2 + 1] & 255;
+            }
+            occludes = mask.get(num);
+        }
+
+        boolean isAnimated() {
+            return (tfa[0] & (1 << 2)) != 0;
+        }
+
+        boolean isSolid() {
+            return (tfa[0] & (1 << 3)) != 0;
+        }
+
+        boolean isWater() {
+            return (tfa[0] & (1 << 4)) != 0;
+        }
+
+        boolean isField() {
+            return (tfa[1] & (1 << 4)) != 0;
+        }
+
+        boolean isDoor() {
+            return (tfa[1] & (1 << 5)) != 0;
+        }
+
+        boolean occludes() {
+            return this.occludes;
+        }
+
+        boolean isNotSelectable() {
+            return (tfa[1] & (1 << 7)) != 0;
+        }
+
+        boolean isLightSource() {
+            return (tfa[2] & (1 << 6)) != 0;
+        }
+
+        boolean isTranslucent() {
+            return (tfa[2] & (1 << 7)) != 0;
+        }
+
+        public ShapeClass getShapeClass() {
+            return ShapeClass.fromId(tfa[1] & 15);
+        }
+
+        public boolean isBuilding() {
+            return getShapeClass() == ShapeClass.BUILDING;
+        }
+
+        public boolean isNpc() {
+            ShapeClass c = getShapeClass();
+            return c == ShapeClass.HUMAN || c == ShapeClass.MONSTER;
+        }
+
+        public int get3dXtiles(int framenum) {
+            return dims[(framenum >> 5) & 1];
+        }
+
+        public int get3dYtiles(int framenum) {
+            return dims[1 ^ ((framenum >> 5) & 1)];
+        }
+
+        public int get3dHeight() {
+            return dims[2];
+        }
+    }
+
+    static final class Frame {
+
+        static final Frame EMPTY = new Frame(0, 0, 0, 0, false);
+        final int width, height, left, above;
+        final boolean tile;
+        final int[] pixels;
+        final byte[] indices;
+
+        Frame(int width, int height, int left, int above, boolean tile) {
+            this.width = width;
+            this.height = height;
+            this.left = left;
+            this.above = above;
+            this.tile = tile;
+            pixels = new int[Math.multiplyExact(width, height)];
+            indices = new byte[pixels.length];
+        }
+
+        void draw(int[] screen, int stride, int x, int y) {
+            draw(screen, stride, x, y, null);
+        }
+
+        void draw(int[] screen, int stride, int x, int y, int[] palette) {
+            int rows = Math.min(height, screen.length / stride - y);
+            int cols = Math.min(width, stride - x);
+            for (int j = Math.max(0, -y); j < rows; j++) {
+                for (int i = Math.max(0, -x); i < cols; i++) {
+                    int color = pixels[j * width + i];
+                    if (color != 0) {
+                        screen[(y + j) * stride + x + i] = palette == null ? color : palette[indices[j * width + i] & 255];
+                    }
+                }
+            }
+        }
+    }
+}
