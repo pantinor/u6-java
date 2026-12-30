@@ -268,8 +268,11 @@ final class GoToDialog extends Dialog {
             int x = parseCoordinate(xField.getText(), "X", SIZE);
             int y = parseCoordinate(yField.getText(), "Y", SIZE);
             sextant.setText(sextantCoordinates(x, y));
-            if (selected == null || selected.map == mapId) map.target(x, y);
-            else map.target(-1, -1);
+            if (selected == null || selected.map == mapId) {
+                map.target(x, y);
+            } else {
+                map.target(-1, -1);
+            }
         } catch (IllegalArgumentException invalid) {
             sextant.setText("");
             map.target(-1, -1);
@@ -360,7 +363,7 @@ final class GoToDialog extends Dialog {
         throw new IllegalArgumentException(axis + " must be a whole number from 0 to " + (size - 1) + ".");
     }
 
-    private enum GoToDestination {
+    enum GoToDestination {
         // U6 Orb of the Moons destinations, with Exult map IDs.
         BRITAIN(Group.MOONGATE, "Britain", 1360, 1247, 0),
         TRINSIC(Group.MOONGATE, "Trinsic", 1135, 2447, 0),
@@ -379,6 +382,11 @@ final class GoToDialog extends Dialog {
         COMPASSION(Group.LANDMARK, "Compassion", 1554, 1141, 0),
         VALOR(Group.LANDMARK, "Valor", 432, 2911, 0),
         HONESTY(Group.LANDMARK, "Honesty", 2858, 826, 0),
+        SPIRITUALITY(Group.LANDMARK, "Spirituality", 2457, 1198, 1),
+        SLAB(Group.LANDMARK, "The Slab", 1576, 1333, 3),
+        DILIGENCE(Group.LANDMARK, "Diligence", 1568, 1740, 3),
+        CONTROL(Group.LANDMARK, "Control", 1401, 1170, 3),
+        PASSION(Group.LANDMARK, "Passion", 1719, 1167, 3),
         HOUSE(Group.LANDMARK, "Avatar's house", 891, 153, 1),
         CAVERNS(Group.LANDMARK, "Dungeons II", 150, 87, 2),
         GARGOYLES(Group.LANDMARK, "Gargoyle world", 376, 408, 3);

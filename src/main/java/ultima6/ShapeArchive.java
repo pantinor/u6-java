@@ -107,13 +107,15 @@ final class ShapeArchive {
 
     Frame portrait(int id) {
 
-        ByteBuffer face = faces.member(id);
-        return face == null ? Frame.EMPTY : decode(face, 0);
+        ByteBuffer face = faces.member(id == 0 ? Shapes.AVATAR_FACE : id);
+        return face == null ? Frame.EMPTY : decode(face, id == 0 ? Shapes.AVATAR_FACE_FRAME : 0);
     }
 
     int frameCount(int shape) {
         ByteBuffer data = shapes[shape];
-        if (data == null) return 0;
+        if (data == null) {
+            return 0;
+        }
         return data.getInt(0) == data.limit() ? (data.getInt(4) - 4) / 4 : data.limit() / 64;
     }
 

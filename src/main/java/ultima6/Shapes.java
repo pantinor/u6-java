@@ -10,6 +10,8 @@ final class Shapes {
     private Shapes() {
     }
 
+    // Blonde male Avatar. Face shape and frame are separate from the world sprite.
+    static final int AVATAR = 1028, AVATAR_FACE = 0, AVATAR_FACE_FRAME = 0, AVATAR_GUMP = 57;
     static final int PATH = 607, TRAP = 200, EGG = 275, BARGE = 961;
     static final int FOOD = 377, GOLD = 644, REAGENTS = 842, POTION = 340;
     static final int SEXTANT = 650, DESK_ITEM = 675, AMULET = 955;
@@ -23,9 +25,10 @@ final class Shapes {
 
     static boolean isSurface(int id) {
         return switch (id) {
-            case FLOOR, FLOOR_ALT, CARPET, STEP, HIGH_STEP, 189, 193, 212, 213, 214, 215,
-                    367, 368, 369, 370, 385, 386, 387, 428, 429, 430, 441, 829, 870, 973, 974 -> true;
-            default -> false;
+            case FLOOR, FLOOR_ALT, CARPET, STEP, HIGH_STEP, 189, 193, 212, 213, 214, 215, 367, 368, 369, 370, 385, 386, 387, 428, 429, 430, 441, 829, 870, 973, 974, 1170 ->
+                true;
+            default ->
+                false;
         };
     }
 

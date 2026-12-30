@@ -19,6 +19,21 @@ public class GameDataLoaderTest {
     }
 
     @Test
+    public void blondeAvatarAtBothStartingLocations() throws IOException {
+        for (boolean house : new boolean[]{false, true}) {
+            var avatar = GameDataLoader.newGame(art, house).avatar;
+            assertEquals(avatar.shapeIndex, 1028);
+            assertEquals(art.frameCount(avatar.shapeIndex), 32);
+            assertTrue(art.frame(avatar.shapeIndex, avatar.frameIndex).width > 0);
+            assertEquals(Shapes.AVATAR_FACE, 0);
+            assertEquals(Shapes.AVATAR_FACE_FRAME, 0);
+            assertTrue(art.portrait(avatar.id).width > 0);
+            assertEquals(InventoryDialog.Artwork.gumpShape(avatar), 57);
+            assertTrue(art.gump(57).width > 29);
+        }
+    }
+
+    @Test
     public void frameAndQualityOverrides() {
         assertEquals(ItemNames.name(new ObjectEntry(1245, 32)), "Shrine of Compassion");
         assertEquals(ItemNames.name(new ObjectEntry(1144, 0)), "map 1");

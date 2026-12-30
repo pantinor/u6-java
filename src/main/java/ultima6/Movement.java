@@ -3,7 +3,9 @@ package ultima6;
 import java.util.ArrayDeque;
 import ultima6.NpcLoader.Npc;
 
-/** Player traversal and the individual steps taken by simulated actors. */
+/**
+ * Player traversal and the individual steps taken by simulated actors.
+ */
 final class Movement {
 
     static final float STEP_SECONDS = .1f;
@@ -48,7 +50,7 @@ final class Movement {
         }
         int followX = game.avatar.x, followY = game.avatar.y, oldZ = game.avatar.z;
         game.place(game.avatar, nx, ny, lift);
-        if (game.eggs.moved(followX, followY, oldZ)) {
+        if (game.usecode.items.enterGate() || game.eggs.moved(followX, followY, oldZ)) {
             relocated = true;
             cancel();
             stand();

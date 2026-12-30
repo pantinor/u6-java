@@ -97,7 +97,9 @@ final class NpcPathfinder {
             for (Direction d : DIRECTIONS) {
                 int x = n.x + d.dx, y = n.y + d.dy;
                 int z = movement.walkingLift(n.x, n.y, n.z, d);
-                if (z < 0) continue;
+                if (z < 0) {
+                    continue;
+                }
                 int key = (z * GameData.SIZE + y) * GameData.SIZE + x;
                 int cost = n.cost + (d.dx == 0 || d.dy == 0 ? 10 : 14);
                 if (cost >= costs.getOrDefault(key, Integer.MAX_VALUE)) {

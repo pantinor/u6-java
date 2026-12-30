@@ -12,8 +12,16 @@ final class ItemNames {
             return ((NpcLoader.Npc) item).name;
         }
         int shape = item.shapeIndex, frame = item.frameIndex & 31;
-        if (shape == Shapes.RUNE && frame == Usecode.COMPASSION) return "Rune of Compassion";
-        if (shape == Shapes.MOONSTONE && frame == 1) return "Moonstone of Compassion";
+        if (shape == Shapes.RUNE || shape == Shapes.MOONSTONE) {
+            for (var virtue : UsecodeItems.Virtue.values()) {
+                if (shape == Shapes.RUNE && frame == virtue.rune) {
+                    return "Rune of " + virtue.title;
+                }
+                if (shape == Shapes.MOONSTONE && frame == virtue.stone) {
+                    return "Moonstone of " + virtue.title;
+                }
+            }
+        }
         String override = ShapeInfo.getFrameName(shape, frame, item.quality);
         if (override != null) {
             return format(override.trim(), item.quantity);

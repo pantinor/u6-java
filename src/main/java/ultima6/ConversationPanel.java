@@ -64,11 +64,12 @@ final class ConversationPanel implements Disposable {
         shortcut(keys, "F1", "Toggle shortcuts");
         shortcut(keys, "Esc", "Main menu");
         keys.row();
-        shortcut(keys, "Click", "Walk or talk");
+        shortcut(keys, "Click", "Inspect or talk");
+        shortcut(keys, "2 clicks", "Use object");
         shortcut(keys, "1-9", "Choose topic");
         keys.row();
         shortcut(keys, "I", "Inventory");
-        shortcut(keys, "Right", "Examine");
+        shortcut(keys, "Right", "Walk");
         keys.row();
         shortcut(keys, "H", "Wait one hour");
         shortcut(keys, "J", "Invite companion");
@@ -241,6 +242,21 @@ final class ConversationPanel implements Disposable {
         int hour = minute / 60 % 24;
         clock.setText(String.format(Locale.ROOT, "Day %d    %d:%02d %s", value / 1440 + 1, hour % 12 == 0 ? 12 : hour % 12,
                 minute % 60, hour < 12 ? "AM" : "PM"));
+    }
+
+    private final Label hover = label("", "hud18");
+
+    void hover(SpriteBatch batch, String value, float x, float y) {
+        hover.setText(value);
+        hover.pack();
+        hover.setPosition(Math.min(x + 14, MAP_SCREEN_X + MAP_VIEWPORT_DIM - hover.getWidth() - 6),
+                Math.min(y + 18, MAP_SCREEN_Y + MAP_VIEWPORT_DIM - hover.getHeight() - 4));
+        batch.begin();
+        batch.setColor(0.07f, 0.06f, 0.05f, .9f);
+        batch.draw(pixel, hover.getX() - 5, hover.getY() - 3, hover.getWidth() + 10, hover.getHeight() + 6);
+        batch.setColor(Color.WHITE);
+        hover.draw(batch, 1);
+        batch.end();
     }
 
     void draw(SpriteBatch batch, Texture map) {

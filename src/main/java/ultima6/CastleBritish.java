@@ -3,11 +3,16 @@ package ultima6;
 import ultima6.NpcLoader.Npc;
 import static ultima6.Usecode.*;
 
-/** Castle British conversations share the current session and quest flags. */
+/**
+ * Castle British conversations share the current session and quest flags.
+ */
 final class CastleBritish {
-    private CastleBritish() {}
+
+    private CastleBritish() {
+    }
 
     static final class LordBritish extends Usecode.Session {
+
         LordBritish(GameData game, Npc npc, int minute) {
             super(game, npc, minute);
             add("name", "job", "repeat", "heal", "bye");
@@ -30,14 +35,25 @@ final class CastleBritish {
                 say("Lastly, any time thou dost need healing, do thou but ask me. If thou doth wish me to repeat all this later thou need but ask.");
                 add("Geoffrey", "shrines", "virtues", "Shrine of Compassion");
             }
-            if (state.flag(ASKED_NYSTUL_ABOUT_ORB)) add("orb");
-            if (nearby(6) || game.npcs.get(6).met) add("Sherry");
-            if (state.flag(MR_NOSE)) add("Mr. Nose");
-            if (state.flag(CHUCKLES_CREMATED)) add("Chuckles");
-            if (state.flag(CHUCKLES_SECRET) && !state.flag(TATTLED_ON_CHUCKLES)) add("tell Chuckles' secret");
+            if (state.flag(ASKED_NYSTUL_ABOUT_ORB)) {
+                add("orb");
+            }
+            if (nearby(6) || game.npcs.get(6).met) {
+                add("Sherry");
+            }
+            if (state.flag(MR_NOSE)) {
+                add("Mr. Nose");
+            }
+            if (state.flag(CHUCKLES_CREMATED)) {
+                add("Chuckles");
+            }
+            if (state.flag(CHUCKLES_SECRET) && !state.flag(TATTLED_ON_CHUCKLES)) {
+                add("tell Chuckles' secret");
+            }
         }
 
-        @Override void greet() {
+        @Override
+        void greet() {
             if (!speaker.met) {
                 super.greet();
                 state.clearFlag(INTRO);
@@ -45,7 +61,8 @@ final class CastleBritish {
             }
         }
 
-        @Override void respond(String option) {
+        @Override
+        void respond(String option) {
             switch (option) {
                 case "name" -> {
                     say("I am Lord British, as thou knowest well.");
@@ -103,8 +120,6 @@ final class CastleBritish {
                     say("Aye, Tholden is my chancellor.");
                 }
 
-
-
                 case "stories" -> {
                     say("My favorite story is 'Hubert the Lion.'");
                     add("Hubert the Lion");
@@ -127,7 +142,9 @@ final class CastleBritish {
 
                 case "heal" -> {
                     for (Npc member : game.members) {
-                        if (member.hp <= 0) continue;
+                        if (member.hp <= 0) {
+                            continue;
+                        }
                         member.hp = member.strength;
                         member.scriptFlags.clear(7);
                         member.scriptFlags.clear(8);
@@ -208,6 +225,7 @@ final class CastleBritish {
     }
 
     static final class Geoffrey extends Usecode.Session {
+
         Geoffrey(GameData game, Npc npc, int minute) {
             super(game, npc, minute);
             if (!game.npcs.get(148).met) {
@@ -225,12 +243,16 @@ final class CastleBritish {
             }
         }
 
-        @Override void greet() {
-            if (game.npcs.get(148).met) super.greet();
+        @Override
+        void greet() {
+            if (game.npcs.get(148).met) {
+                super.greet();
+            }
         }
     }
 
     static final class Nystul extends Usecode.Session {
+
         Nystul(GameData game, Npc npc, int minute) {
             super(game, npc, minute);
             if (state.flag(ASKED_NYSTUL_ABOUT_ORB)) {
@@ -248,7 +270,9 @@ final class CastleBritish {
             }
             boolean book = find(Inventory.BOOK_OF_PROPHECIES, -1, -1) != null;
             if (book) {
-                if (iolo) say("Certainly, milord. Perhaps thou canst make better sense of it than I. says Iolo.");
+                if (iolo) {
+                    say("Certainly, milord. Perhaps thou canst make better sense of it than I. says Iolo.");
+                }
                 say("Strange... This has a picture on its cover of a gargoyle standing with one foot on the chest of a slain human. This is interesting. It's written in a language I know not.");
                 say("Take it to Mariah at the Lycaeum, the finest scribe on the great Council of Wizards.  She has studied many languages, and perhaps she can decipher this book for thee.");
             } else if (iolo) {
@@ -266,24 +290,34 @@ final class CastleBritish {
                 } else {
                     say("Such items are quite rare. Indeed, the only one I have ever seen is that which Lord British himself possesses.");
                 }
-                if (book) state.setFlag(ASKED_NYSTUL_ABOUT_BOOK);
+                if (book) {
+                    state.setFlag(ASKED_NYSTUL_ABOUT_BOOK);
+                }
                 state.setFlag(ASKED_NYSTUL_ABOUT_ORB);
             });
         }
     }
 
     static final class Chuckles extends Usecode.Session {
+
         Chuckles(GameData game, Npc npc, int minute) {
             super(game, npc, minute);
             say("A carefree fellow in a ludicrous costume.");
             say("Ho eyo he hum, I've got a clue! It's important, and just for you!");
             add("name", "job", "clue", "bye");
-            if (state.flag(READ_LEAFLET)) add("Drudgeworth");
-            if (state.flag(HELP_DRUDGEWORTH) && !state.flag(CHUCKLES_SECRET) && !state.flag(CHUCKLES_WAITS)) add("Lucy");
-            if (find(797, -1, 53) != null) add("leaflet");
+            if (state.flag(READ_LEAFLET)) {
+                add("Drudgeworth");
+            }
+            if (state.flag(HELP_DRUDGEWORTH) && !state.flag(CHUCKLES_SECRET) && !state.flag(CHUCKLES_WAITS)) {
+                add("Lucy");
+            }
+            if (find(797, -1, 53) != null) {
+                add("leaflet");
+            }
         }
 
-        @Override void respond(String option) {
+        @Override
+        void respond(String option) {
             switch (option) {
                 case "name" -> {
                     say("Why, I'm Chuckles the jester, of course! You've heard of me haven't you? Sure you have!");
@@ -320,7 +354,6 @@ final class CastleBritish {
                     say("Call him Mr. Nose... But don't tell him I said so!");
                     add("Mr. Nose");
                 }
-
 
                 case "hint" -> {
                     say("If hints were mints and mints were hints, think what a world it would be!");
@@ -429,6 +462,7 @@ final class CastleBritish {
     }
 
     static final class Sherry extends Usecode.Session {
+
         Sherry(GameData game, Npc npc, int minute) {
             super(game, npc, minute);
             say("A cute little mouse. Squeak, squeak, squeak!");
@@ -441,10 +475,13 @@ final class CastleBritish {
                 say("Squeak, squeak, squeak!");
             }
             add("name", "job", "bye", "squeak");
-            if (!game.members.contains(npc)) add("help");
+            if (!game.members.contains(npc)) {
+                add("help");
+            }
         }
 
-        @Override void respond(String option) {
+        @Override
+        void respond(String option) {
             switch (option) {
                 case "name" -> {
                     say("I am Lord British's friend, Sherry.");
@@ -459,7 +496,6 @@ final class CastleBritish {
                     add("meow");
                 }
 
-
                 case "stories" -> {
                     say("He knows the one about Hubert the Lion by Heart!");
                     add("Hubert the Lion");
@@ -470,7 +506,6 @@ final class CastleBritish {
                 case "Sherry" -> {
                     say("Pleased to meet you!");
                 }
-
 
                 case "kerchew" -> {
                     say("I wish people would clean up under their beds and cabinets...~");
@@ -540,7 +575,9 @@ final class CastleBritish {
             }
             for (int frame : new int[]{27, 26, 28}) {
                 var cheese = find(Shapes.FOOD, frame, -1);
-                if (cheese == null) continue;
+                if (cheese == null) {
+                    continue;
+                }
                 say("Can I have some?");
                 ask(give -> {
                     if (give) {
@@ -558,6 +595,7 @@ final class CastleBritish {
     }
 
     static final class Maldric extends Usecode.Session {
+
         Maldric(GameData game, Npc npc, int minute) {
             super(game, npc, minute);
             if (npc.met) {
@@ -572,7 +610,8 @@ final class CastleBritish {
             add("name", "job", "bye");
         }
 
-        @Override void respond(String option) {
+        @Override
+        void respond(String option) {
             switch (option) {
                 case "name" -> {
                     say("Maldric, I am. Once Maldric the boar hunter, now Maldric the cook.");

@@ -4,29 +4,59 @@ import java.util.Map;
 import java.util.Set;
 import static java.util.Map.entry;
 
-/** Ultima 6 mod shape overrides (Exult format version 7). */
+/**
+ * Ultima 6 mod shape overrides (Exult format version 7).
+ */
 final class ShapeInfo {
-    private ShapeInfo() {}
+
+    private ShapeInfo() {
+    }
 
     private static final int ANY = -1;
     private static final int REMOVED = -255;
 
-    record Explosion(int sprite, int sound) {}
-    record Sound(int id, int chancePercent, int range, boolean random, int extra) {}
-    enum Mode { SYNCHRONIZED, HOURLY, NON_LOOPING, LOOP, RANDOM }
+    record Explosion(int sprite, int sound) {
+
+    }
+
+    record Sound(int id, int chancePercent, int range, boolean random, int extra) {
+
+    }
+
+    enum Mode {
+        SYNCHRONIZED, HOURLY, NON_LOOPING, LOOP, RANDOM
+    }
+
     record Animation(Mode mode, int frameCount, int frameDelay, int soundDelay,
-                     int advancePercent, int recycleFrames) {}
+            int advancePercent, int recycleFrames) {
+
+    }
+
     record ActorFlags(boolean coldImmune, boolean doesNotEat, boolean teleports, boolean summons,
-                      boolean turnsInvisible, boolean armageddonSafe, boolean quakeWalk, boolean goblin) {}
+            boolean turnsInvisible, boolean armageddonSafe, boolean quakeWalk, boolean goblin) {
+
+    }
+
     record AlternateSlots(int first, int second) {
+
         static final int UNUSED = 255;
+
         boolean contains(int slot) {
             return slot != UNUSED && (first == slot || second == slot);
         }
     }
-    record Usecode(boolean named, String function) {}
-    private record Variant(int shape, int frame, int quality) {}
-    private record Content(int container, int item) {}
+
+    record Usecode(boolean named, String function) {
+
+    }
+
+    private record Variant(int shape, int frame, int quality) {
+
+    }
+
+    private record Content(int container, int item) {
+
+    }
 
     private static final Map<Integer, Explosion> EXPLOSIONS = Map.of(1177, new Explosion(4, 9));
     private static final Map<Integer, Sound> SOUNDS = Map.ofEntries(
@@ -151,29 +181,56 @@ final class ShapeInfo {
             int pose = frame & 31;
             if (quality != ANY) {
                 T exact = rules.get(new Variant(id, pose, quality));
-                if (exact != null) return exact;
+                if (exact != null) {
+                    return exact;
+                }
             }
             T byFrame = rules.get(new Variant(id, pose, ANY));
-            if (byFrame != null) return byFrame;
+            if (byFrame != null) {
+                return byFrame;
+            }
         }
         if (quality != ANY) {
             T byQuality = rules.get(new Variant(id, ANY, quality));
-            if (byQuality != null) return byQuality;
+            if (byQuality != null) {
+                return byQuality;
+            }
         }
         return rules.get(new Variant(id, ANY, ANY));
     }
 
-    static Explosion getExplosion(int id) { return EXPLOSIONS.get(id); }
+    static Explosion getExplosion(int id) {
+        return EXPLOSIONS.get(id);
+    }
+
     static Sound getSound(int id) {
         Sound sound = SOUNDS.get(id);
         return sound != null && sound.id() == REMOVED ? null : sound;
     }
-    static Animation getAnimation(int id) { return ANIMATIONS.get(id); }
-    static boolean hasUsecodeEvents(int id) { return USECODE_EVENTS.contains(id); }
-    static boolean isMountainTop(int id) { return MOUNTAIN_TOPS.contains(id); }
-    static int getMonsterFood(int id) { return MONSTER_FOOD.getOrDefault(id, -1); }
-    static ActorFlags getActorFlags(int id) { return ACTORS.getOrDefault(id, NO_FLAGS); }
-    static boolean isLockedContainer(int id) { return LOCKED_CONTAINERS.contains(id); }
+
+    static Animation getAnimation(int id) {
+        return ANIMATIONS.get(id);
+    }
+
+    static boolean hasUsecodeEvents(int id) {
+        return USECODE_EVENTS.contains(id);
+    }
+
+    static boolean isMountainTop(int id) {
+        return MOUNTAIN_TOPS.contains(id);
+    }
+
+    static int getMonsterFood(int id) {
+        return MONSTER_FOOD.getOrDefault(id, -1);
+    }
+
+    static ActorFlags getActorFlags(int id) {
+        return ACTORS.getOrDefault(id, NO_FLAGS);
+    }
+
+    static boolean isLockedContainer(int id) {
+        return LOCKED_CONTAINERS.contains(id);
+    }
 
     // Null means the container has no override for this item.
     static Boolean getContentRule(int container, int item) {
@@ -185,10 +242,22 @@ final class ShapeInfo {
         return name == null || name == REMOVED ? null : Shapes.MISC_NAMES.get(name);
     }
 
-    static AlternateSlots getAlternateSlots(int id) { return ALTERNATES.get(id); }
-    static boolean isMirror(int id) { return MIRRORS.contains(id); }
-    static boolean isOnFire(int id) { return ON_FIRE.getOrDefault(id, false); }
-    static int getFieldType(int id) { return FIELD_TYPES.getOrDefault(id, -1); }
+    static AlternateSlots getAlternateSlots(int id) {
+        return ALTERNATES.get(id);
+    }
+
+    static boolean isMirror(int id) {
+        return MIRRORS.contains(id);
+    }
+
+    static boolean isOnFire(int id) {
+        return ON_FIRE.getOrDefault(id, false);
+    }
+
+    static int getFieldType(int id) {
+        return FIELD_TYPES.getOrDefault(id, -1);
+    }
+
     static Usecode getUsecode(int id, int frame, int quality) {
         return lookup(USECODE, id, frame, quality);
     }

@@ -8,6 +8,7 @@ import ultima6.NpcLoader.Npc;
 import static ultima6.NavigationMap.*;
 
 final class WorldCollision {
+
     private final GameData game;
     private final Terrain[] chunks = new Terrain[SIDE * SIDE];
     private final BitSet dirty = new BitSet(chunks.length);
@@ -30,7 +31,9 @@ final class WorldCollision {
         published = null;
     }
 
-    void remove(ObjectEntry item) { index(item); }
+    void remove(ObjectEntry item) {
+        index(item);
+    }
 
     private Terrain terrain(int x, int y) {
         int id = chunk(x, y);
@@ -47,7 +50,9 @@ final class WorldCollision {
             Terrain result = new Terrain();
             for (int i = 0; i < 256; i++) {
                 var r = game.records.get(home.shapes[i].shapeIndex);
-                if (!r.isWater() && !r.isSolid()) result.floors[i] = 1;
+                if (!r.isWater() && !r.isSolid()) {
+                    result.floors[i] = 1;
+                }
             }
             return result;
         });
@@ -55,16 +60,24 @@ final class WorldCollision {
         for (int oy = y; oy <= y + 16 && oy < GameData.SIZE; oy += 16) {
             for (int ox = x; ox <= x + 16 && ox < GameData.SIZE; ox += 16) {
                 for (var o : game.chunkAt(ox, oy).objects) {
-                    if (o.hidden || o instanceof Npc || o.z >= 28) continue;
+                    if (o.hidden || o instanceof Npc || o.z >= 28 || game.usecode.items.isGate(o)) {
+                        continue;
+                    }
                     var info = game.records.get(o.shapeIndex);
                     int h = info.get3dHeight();
                     boolean surface = Shapes.isSurface(o.shapeIndex);
                     boolean ceiling = Shapes.isDungeonCeiling(o.shapeIndex) || ShapeInfo.isMountainTop(o.shapeIndex);
-                    if (!surface && !ceiling && (!info.isSolid() || h == 0)) continue;
-                    if (info.isDoor() && (o.frameIndex & 3) == 1) continue;
+                    if (!surface && !ceiling && (!info.isSolid() || h == 0)) {
+                        continue;
+                    }
+                    if (info.isDoor() && (o.frameIndex & 3) == 1) {
+                        continue;
+                    }
                     int left = Math.max(x, o.x - info.get3dXtiles(o.frameIndex) + 1);
                     int top = Math.max(y, o.y - info.get3dYtiles(o.frameIndex) + 1);
-                    if (left >= x + 16 || top >= y + 16) continue;
+                    if (left >= x + 16 || top >= y + 16) {
+                        continue;
+                    }
                     if (t == base) {
                         t = new Terrain();
                         System.arraycopy(base.floors, 0, t.floors, 0, 256);
@@ -72,15 +85,21 @@ final class WorldCollision {
                     for (int ty = top; ty <= Math.min(o.y, y + 15); ty++) {
                         for (int tx = left; tx <= Math.min(o.x, x + 15); tx++) {
                             int i = cell(tx, ty);
-                            if (ceiling && o.z > 0) t.ceilings[i] |= 1 << o.z;
+                            if (ceiling && o.z > 0) {
+                                t.ceilings[i] |= 1 << o.z;
+                            }
                             if (info.isDoor() && (o.frameIndex & 3) == 0 && ItemInteraction.pairedDoor(o.shapeIndex) >= 0) {
                                 var open = game.records.get(ItemInteraction.pairedDoor(o.shapeIndex));
                                 var swing = new Swing(o.x, o.y, open.get3dXtiles(o.frameIndex ^ 1), open.get3dYtiles(o.frameIndex ^ 1));
                                 t.door(i, o.z, h, swing);
                                 continue;
                             }
-                            if (info.isSolid()) t.solid[i] |= ((1 << h) - 1) << o.z;
-                            if (surface && o.z + h < 28) t.floors[i] |= 1 << (o.z + h);
+                            if (info.isSolid()) {
+                                t.solid[i] |= ((1 << h) - 1) << o.z;
+                            }
+                            if (surface && o.z + h < 28) {
+                                t.floors[i] |= 1 << (o.z + h);
+                            }
                         }
                     }
                 }
@@ -90,13 +109,17 @@ final class WorldCollision {
     }
 
     int lowestBlockedLift(int x, int y, int from) {
-        if (!inside(x, y)) return -1;
+        if (!inside(x, y)) {
+            return -1;
+        }
         int mask = terrain(x, y).solid[cell(x, y)] & (-1 << from);
         return mask == 0 ? -1 : Integer.numberOfTrailingZeros(mask);
     }
 
     int dungeonLiftAt(int x, int y) {
-        if (!inside(x, y)) return 0;
+        if (!inside(x, y)) {
+            return 0;
+        }
         int mask = terrain(x, y).ceilings[cell(x, y)];
         return mask == 0 ? 0 : Integer.numberOfTrailingZeros(mask);
     }
@@ -119,7 +142,9 @@ final class WorldCollision {
         var map = new NavigationMap(geometry, doors, actor.z);
         for (Npc n : game.npcs) {
             if (n != actor && n.currentChunk != null && n.map == game.worldMap.id && !n.hidden
-                    && (actor != game.avatar || !game.members.contains(n))) map.occupy(n.x, n.y, n.z);
+                    && (actor != game.avatar || !game.members.contains(n))) {
+                map.occupy(n.x, n.y, n.z);
+            }
         }
         return map;
     }
@@ -132,17 +157,23 @@ final class WorldCollision {
             for (int cx = Math.min(x, nx) / 16; cx <= Math.max(x, nx) / 16; cx++) {
                 for (var item : game.chunkAt(cx * 16, cy * 16).objects) {
                     if (item instanceof Npc n && n != actor && !n.hidden && n.map == game.worldMap.id
-                            && (actor != game.avatar || !game.members.contains(n))) map.occupy(n.x, n.y, n.z);
+                            && (actor != game.avatar || !game.members.contains(n))) {
+                        map.occupy(n.x, n.y, n.z);
+                    }
                 }
             }
         }
         return map;
     }
 
-    int lift(int x, int y) { return lift(x, y, 0); }
+    int lift(int x, int y) {
+        return lift(x, y, 0);
+    }
 
     int lift(int x, int y, int from) {
-        if (!inside(x, y)) return -1;
+        if (!inside(x, y)) {
+            return -1;
+        }
         terrain(x, y);
         var map = new NavigationMap(chunks, false, from);
         int z = map.standing(x, y, from, false);
@@ -150,17 +181,26 @@ final class WorldCollision {
     }
 
     int landing(Npc actor, int x, int y, int from) {
-        if (!inside(x, y)) return -1;
+        if (!inside(x, y)) {
+            return -1;
+        }
         terrain(x, y);
         return local(actor, false, x, y, x, y).standing(x, y, from, false);
     }
 
-    boolean passable(int x, int y) { return passable(game.avatar, x, y); }
-    boolean passable(Npc actor, int x, int y) { return landing(actor, x, y, actor.z) >= 0; }
+    boolean passable(int x, int y) {
+        return passable(game.avatar, x, y);
+    }
+
+    boolean passable(Npc actor, int x, int y) {
+        return landing(actor, x, y, actor.z) >= 0;
+    }
 
     int step(Npc actor, int x, int y, int from, Direction d, boolean doors) {
         int nx = x + d.dx, ny = y + d.dy;
-        if (!inside(nx, ny)) return -1;
+        if (!inside(nx, ny)) {
+            return -1;
+        }
         terrain(nx, ny);
         terrain(nx, y);
         terrain(x, ny);
@@ -175,23 +215,31 @@ final class WorldCollision {
 
     boolean openForStep(Npc actor, Direction d) {
         int z = step(actor, actor.x, actor.y, actor.z, d, true);
-        if (z < 0) return false;
+        if (z < 0) {
+            return false;
+        }
         int x = actor.x + d.dx, y = actor.y + d.dy;
         for (int cy = y / 16; cy <= Math.min(SIDE - 1, (y + 7) / 16); cy++) {
             for (int cx = x / 16; cx <= Math.min(SIDE - 1, (x + 7) / 16); cx++) {
                 for (var door : game.chunkAt(cx * 16, cy * 16).objects) {
-                    if (door.z != z || door.hidden || door.x < x || door.y < y) continue;
+                    if (door.z != z || door.hidden || door.x < x || door.y < y) {
+                        continue;
+                    }
                     var info = game.records.get(door.shapeIndex);
                     if (info.isDoor() && door.x - x < info.get3dXtiles(door.frameIndex)
-                            && door.y - y < info.get3dYtiles(door.frameIndex))
+                            && door.y - y < info.get3dYtiles(door.frameIndex)) {
                         return new ItemInteraction(game).openForNpc(door);
+                    }
                 }
             }
         }
         return false;
     }
 
-    boolean canStep(int x, int y, Direction d) { return canStep(game.avatar, x, y, d); }
+    boolean canStep(int x, int y, Direction d) {
+        return canStep(game.avatar, x, y, d);
+    }
+
     boolean canStep(Npc actor, int x, int y, Direction d) {
         return step(actor, x, y, actor.x == x && actor.y == y ? actor.z : lift(x, y, actor.z), d, false) >= 0;
     }

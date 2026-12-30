@@ -3,6 +3,7 @@ package ultima6;
 import java.util.List;
 
 final class Intro {
+
     private int current;
     private static final List<Page> pages = List.of(
             new Page("Upon your world, five seasons have passed since your triumphant homecoming from Britannia.", 891, 153, false),

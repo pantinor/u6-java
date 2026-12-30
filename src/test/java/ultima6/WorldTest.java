@@ -116,8 +116,8 @@ public class WorldTest {
             int[] before = new int[GameData.WIDTH * GameData.HEIGHT];
             int[] after = new int[before.length];
             world.renderer.render(before, false);
-            // Reference views with automatic roof cutoffs and palette transforms.
-            assertEquals(Arrays.hashCode(before), house ? 679067649 : 950557697);
+            // Blonde Avatar with automatic roof cutoffs and palette transforms.
+            assertEquals(Arrays.hashCode(before), house ? 817159169 : 1088649217);
             assertEquals(world.avatar.x, house ? 891 : 935);
             assertEquals(world.avatar.y, house ? 153 : 1071);
             assertTrue(movement.move(1, 0));

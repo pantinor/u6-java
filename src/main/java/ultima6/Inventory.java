@@ -93,16 +93,22 @@ final class Inventory {
     }
 
     ObjectEntry protectingField(ObjectEntry item) {
-        if (item.shapeIndex != Shapes.MOONSTONE || item.currentChunk == null) return null;
+        if (item.shapeIndex != Shapes.MOONSTONE || item.currentChunk == null) {
+            return null;
+        }
         for (var field : item.currentChunk.objects) {
             if (!field.hidden && field.shapeIndex == Shapes.FORCEFIELD
-                    && field.x == item.x && field.y == item.y && field.z == item.z + 1) return field;
+                    && field.x == item.x && field.y == item.y && field.z == item.z + 1) {
+                return field;
+            }
         }
         return null;
     }
 
     boolean movable(ObjectEntry item) {
-        if (protectingField(item) != null) return false;
+        if (game.usecode.items.isGate(item) || protectingField(item) != null) {
+            return false;
+        }
         var info = game.records.get(item.shapeIndex);
         return !item.fixed && !item.hidden && !(item instanceof Npc) && item.egg == null
                 && !info.isNpc() && !info.isDoor() && info.weight > 0 && !Shapes.isSurface(item.shapeIndex);
@@ -143,12 +149,16 @@ final class Inventory {
 
     private void detach(ObjectEntry item) {
         if (item.owner != null) {
+            if (item.shapeIndex == 1234 && item.inventorySlot == Equipment.Slot.NECK.id) {
+                game.usecode.clearFlag(Usecode.WEARING_AMULET_SUBMISSION);
+            }
             item.owner.contents.remove(item);
             item.owner = null;
         } else {
             game.collision.remove(item);
             item.currentChunk.objects.remove(item);
             item.currentChunk = null;
+            game.eggs.objectChanged(item);
         }
         item.inventorySlot = -1;
     }
@@ -173,6 +183,9 @@ final class Inventory {
         }
         detach(item);
         destination.contain(item, slot == null ? -1 : slot.id);
+        if (item.shapeIndex == 1234 && slot == Equipment.Slot.NECK && destination == game.avatar) {
+            game.usecode.setFlag(Usecode.WEARING_AMULET_SUBMISSION);
+        }
         return "";
     }
 
@@ -239,6 +252,7 @@ final class Inventory {
         detach(item);
         game.place(item, x, y, game.collision.lift(x, y, game.avatar.z));
         game.collision.index(item);
+        game.eggs.objectChanged(item);
         return "";
     }
 

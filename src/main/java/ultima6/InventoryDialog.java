@@ -930,7 +930,7 @@ final class InventoryDialog extends Dialog {
             }
             result(moved + " items unpacked.");
         } else if (action(selected, false) == ItemInteraction.Action.EQUIP) {
-            result(world.activate(source, selected, ItemInteraction.Action.SCRIPT));
+            result(world.activate(source, selected, clicks.action(source, selected, false, true)));
         } else {
             equip(source, selected);
         }
@@ -952,6 +952,11 @@ final class InventoryDialog extends Dialog {
                 return "Open";
             case READ:
                 return "Read";
+            case TOOL:
+            case USE:
+            case STONE:
+            case CUBE:
+            case ORB:
             case RUNE:
                 return "Use";
             case UNLOCK:
@@ -1021,7 +1026,7 @@ final class InventoryDialog extends Dialog {
             secondary.setVisible(source.readied(item) || !source.locked(item) && !item.contents.isEmpty());
         } else if (action(item, false) == ItemInteraction.Action.EQUIP) {
             secondary.setText("Use item");
-            secondary.setVisible(false);
+            secondary.setVisible(UsecodeItems.tool(item.shapeIndex));
         } else if (!options.isEmpty() && (source.readied(item) || shape.damage >= 0 || shape.readyType >= 0)) {
             secondary.setText(source.readied(item) ? "Unequip" : "Equip");
             secondary.setVisible(true);
@@ -1084,7 +1089,7 @@ final class InventoryDialog extends Dialog {
         closed.run();
     }
 
-    private final class Artwork {
+    final class Artwork {
 
         private final Image background = new Image();
         private final Map<Integer, TextureRegionDrawable> images = new HashMap<>();
@@ -1105,7 +1110,10 @@ final class InventoryDialog extends Dialog {
             background.setDrawable(images.get(gumpShape(member)));
         }
 
-        private int gumpShape(ObjectEntry member) {
+        static int gumpShape(ObjectEntry member) {
+            if (member instanceof NpcLoader.Npc npc && npc.id == 0) {
+                return Shapes.AVATAR_GUMP;
+            }
             switch (member.shapeIndex) {
                 case 721:
                     return 57;

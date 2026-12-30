@@ -5,7 +5,7 @@ import ultima6.GameData.ObjectEntry;
 final class ItemInteraction {
 
     enum Action {
-        TAKE, SPELLBOOK, FOOD, TORCH, MAP, READ, RUNE, UNLOCK, CONTAINER, EQUIP,
+        TAKE, SPELLBOOK, FOOD, TORCH, MAP, READ, RUNE, ORB, STONE, CUBE, TOOL, USE, UNLOCK, CONTAINER, EQUIP,
         BED, WINCH, SWITCH, DOOR, SCRIPT, NONE
     }
 
@@ -39,7 +39,24 @@ final class ItemInteraction {
         if (loot) {
             return Action.TAKE;
         }
-        if (item.shapeIndex == Shapes.RUNE) return Action.RUNE;
+        if (UsecodeItems.tool(item.shapeIndex) && (explicit || item.shapeIndex != 594)) {
+            return Action.TOOL;
+        }
+        if (UsecodeItems.usable(item.shapeIndex)) {
+            return Action.USE;
+        }
+        if (item.shapeIndex == Inventory.ORB) {
+            return Action.ORB;
+        }
+        if (item.shapeIndex == Shapes.MOONSTONE) {
+            return Action.STONE;
+        }
+        if (UsecodeItems.cube(item)) {
+            return Action.CUBE;
+        }
+        if (item.shapeIndex == Shapes.RUNE) {
+            return Action.RUNE;
+        }
         if (book(item)) {
             return Action.READ;
         }
@@ -94,7 +111,12 @@ final class ItemInteraction {
 
     boolean book(ObjectEntry item) {
         int id = item.shapeIndex;
-        return id == 642 || id == 1171 || id == 1137 || id == 1251;
+        return switch (id) {
+            case UsecodeItems.CODEX, 642, 1171, 1137, 1251, 1230, 797, 1141, 715 ->
+                true;
+            default ->
+                false;
+        };
     }
 
     boolean bed(ObjectEntry item) {
@@ -121,7 +143,15 @@ final class ItemInteraction {
     }
 
     boolean actionable(ObjectEntry item) {
-        if (item.shapeIndex == Shapes.FORCEFIELD || item.shapeIndex == Shapes.MOONSTONE) return true;
+        if (UsecodeItems.usable(item.shapeIndex)) {
+            return true;
+        }
+        if (UsecodeItems.shrine(item.shapeIndex) || game.usecode.items.isGate(item)) {
+            return true;
+        }
+        if (item.shapeIndex == Shapes.FORCEFIELD || item.shapeIndex == Shapes.MOONSTONE) {
+            return true;
+        }
         return game.inventory.container(item) || game.records.get(item.shapeIndex).isDoor()
                 || lever(item) || bed(item) || book(item) || game.inventory.movable(item);
     }

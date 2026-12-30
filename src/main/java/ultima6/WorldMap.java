@@ -1,6 +1,9 @@
 package ultima6;
 
-/** Each map archive has a U7MAP followed by parallel IFIX and IREG region tables. */
+/**
+ * Each map archive has a U7MAP followed by parallel IFIX and IREG region
+ * tables.
+ */
 public enum WorldMap {
     BRITANNIA(0, "britannia.dat"),
     DUNGEONS_1(1, "dungeons1.dat"),
@@ -12,7 +15,11 @@ public enum WorldMap {
     static final int ENTRY_COUNT = IREG_START + REGIONS;
 
     static WorldMap fromId(int id) {
-        for (var map : values()) if (map.id == id) return map;
+        for (var map : values()) {
+            if (map.id == id) {
+                return map;
+            }
+        }
         return null;
     }
 

@@ -18,6 +18,7 @@ final class GameDataLoader {
 
     static GameData newGame(ShapeArchive art, boolean house) throws IOException {
         GameData game = load(art, house ? WorldMap.DUNGEONS_1 : WorldMap.BRITANNIA, GameAssets.initialFiles());
+        game.avatar.shapeIndex = Shapes.AVATAR;
         if (!house) {
             game.inventory.castleStart();
         }
@@ -33,7 +34,7 @@ final class GameDataLoader {
         }
         NpcLoader.readSchedules(initial(save, "schedule.dat"), npcs, map == WorldMap.BRITANNIA);
         ByteBuffer flags = initial(save, "flaginit");
-        if (flags.remaining() <= Usecode.SHERRY_IN_PARTY) {
+        if (flags.remaining() < 2048) {
             throw new IOException("Truncated FLAGINIT");
         }
         byte[] globalFlags = new byte[flags.remaining()];

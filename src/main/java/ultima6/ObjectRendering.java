@@ -12,7 +12,10 @@ import static ultima6.GameData.*;
 final class ObjectRendering {
 
     private final GameData game;
-    private record Phase(int tick, int frame) {}
+
+    private record Phase(int tick, int frame) {
+
+    }
     private final java.util.Map<ObjectEntry, Phase> phases = new java.util.IdentityHashMap<>();
     private double elapsed;
     private int tick;
@@ -20,7 +23,9 @@ final class ObjectRendering {
     boolean advance(float delta) {
         elapsed += delta;
         int next = (int) (elapsed * 5);
-        if (next == tick) return false;
+        if (next == tick) {
+            return false;
+        }
         tick = next;
         return true;
     }
@@ -31,20 +36,27 @@ final class ObjectRendering {
         var info = game.records.get(id);
         var animation = ShapeInfo.getAnimation(id);
         if (tick == 0 || item instanceof NpcLoader.Npc || info.isDoor()
-                || animation == null && !info.isAnimated()) return game.art.frame(id, frame);
+                || animation == null && !info.isAnimated()) {
+            return game.art.frame(id, frame);
+        }
         int available = Math.min(32, game.art.frameCount(id));
         int count = animation == null || animation.frameCount() < 1 ? available : animation.frameCount();
         int base = (frame & 31) / Math.max(1, count) * count;
         count = Math.min(count, available - base);
-        if (count < 2) return game.art.frame(id, frame);
+        if (count < 2) {
+            return game.art.frame(id, frame);
+        }
         int t = tick / (animation == null ? 1 : animation.frameDelay());
         int start = (frame & 31) - base;
         int phase = (start + t) % count;
         if (animation != null) {
             switch (animation.mode()) {
-                case NON_LOOPING -> phase = Math.min(count - 1, start + t);
-                case HOURLY -> phase = game.simulation.gameMinutes() / 60 % count;
-                case RANDOM -> phase = Math.floorMod(Integer.rotateLeft(item.objectId ^ t * 65537, 7), count);
+                case NON_LOOPING ->
+                    phase = Math.min(count - 1, start + t);
+                case HOURLY ->
+                    phase = game.simulation.gameMinutes() / 60 % count;
+                case RANDOM ->
+                    phase = Math.floorMod(Integer.rotateLeft(item.objectId ^ t * 65537, 7), count);
                 case LOOP -> {
                     int cycle = Math.min(count, animation.recycleFrames());
                     if (animation.advancePercent() < 100) {
@@ -60,7 +72,8 @@ final class ObjectRendering {
                         phase = count - cycle + (start + t - count) % cycle;
                     }
                 }
-                default -> { }
+                default -> {
+                }
             }
         }
         return game.art.frame(id, (frame & 32) | (base + phase));
@@ -144,7 +157,7 @@ final class ObjectRendering {
             ty = object.y;
             xmin = tx - record.get3dXtiles(object.frameIndex) + 1;
             ymin = ty - record.get3dYtiles(object.frameIndex) + 1;
-            // Some mod actors (including Avatar shape 1036) have flat TFA data.
+            // Some mod actors have flat TFA data.
             // Use a standing human's height for ordering only.
             zsize = object instanceof NpcLoader.Npc && record.get3dHeight() == 0 ? 4 : record.get3dHeight();
             zmin = object.z - (zsize == 0 ? 1 : 0);

@@ -140,6 +140,15 @@ final class NpcLoader {
 
         final int x, y, lift, period, type, days;
 
+        ScheduleEntry(int days, int period, int type, int x, int y) {
+            this.days = days;
+            this.period = period;
+            this.type = type;
+            this.x = x;
+            this.y = y;
+            lift = 0;
+        }
+
         ScheduleEntry(ByteBuffer data) {
             x = data.getChar();
             y = data.getChar();

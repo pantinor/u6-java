@@ -176,7 +176,9 @@ final class Equipment {
         if (alternates != null) {
             for (int type : new int[]{alternates.first(), alternates.second()}) {
                 Slot slot = Slot.of(normalize(type));
-                if (slot != null && !result.contains(slot)) result.add(slot);
+                if (slot != null && !result.contains(slot)) {
+                    result.add(slot);
+                }
             }
         }
         return result;

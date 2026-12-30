@@ -38,7 +38,9 @@ final class GameData {
     private ObjectEntry gate;
 
     // Each visited map retains its own mutable objects and collision cache.
-    private record Area(Region[][] regions, WorldCollision collision) {}
+    private record Area(Region[][] regions, WorldCollision collision) {
+
+    }
     private final Map<WorldMap, Area> visited = new EnumMap<>(WorldMap.class);
 
     GameData(ShapeArchive art, List<Npc> npcs, WorldMap worldMap, byte[] flags) {
@@ -106,10 +108,14 @@ final class GameData {
     }
 
     boolean travelTo(WorldMap map, int x, int y, int z) {
-        if (map == null || !NavigationMap.inside(x, y) || z < 0 || z >= 28) return false;
+        if (map == null || !NavigationMap.inside(x, y) || z < 0 || z >= 28) {
+            return false;
+        }
         WorldMap previous = worldMap;
         if (map == previous) {
-            if (!land(x, y, z)) return false;
+            if (!land(x, y, z)) {
+                return false;
+            }
             eggs.arrived();
             return true;
         }
@@ -126,7 +132,10 @@ final class GameData {
                 select(map, area);
             }
             NpcLoader.populateResidents(this);
-            if (!land(x, y, z)) return false;
+            if (!land(x, y, z)) {
+                return false;
+            }
+            usecode.leftMap();
             visited.put(map, area);
             complete = true;
             simulation.arrived();
@@ -158,7 +167,9 @@ final class GameData {
         if (x < 0 || y < 0 || x >= SIZE || y >= SIZE) {
             return false;
         }
-        record Landing(int x, int y, int z) {}
+        record Landing(int x, int y, int z) {
+
+        }
         List<Landing> landing = new ArrayList<>();
         for (int radius = 0; radius <= 8 && landing.size() < members.size(); radius++) {
             for (int dy = -radius; dy <= radius; dy++) {
