@@ -1,0 +1,198 @@
+package ultima6;
+
+import com.badlogic.gdx.math.Rectangle;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import static ultima6.GameData.*;
+
+/**
+ * U7 draw dependencies for overlapping sprites, in U6 viewport coordinates.
+ */
+final class ObjectRendering {
+
+    private final GameData game;
+
+    ObjectRendering(GameData game) {
+        this.game = game;
+    }
+
+    int left(int x, int z, Frame frame) {
+        return WIDTH / 2 + (x - game.avatar.x) * 8 + 4 - frame.left - z * 4;
+    }
+
+    int top(int y, int z, Frame frame) {
+        return HEIGHT / 2 + (y - game.avatar.y) * 8 + 4 - frame.above - z * 4;
+    }
+
+    void orderObjects(List<ObjectEntry> objects) {
+        List<OrderingInfo> infos = new ArrayList<>();
+        for (ObjectEntry object : objects) {
+            Frame frame = game.art.frame(object.shapeIndex, object.frameIndex);
+            int x = left(object.x, object.z, frame), y = top(object.y, object.z, frame);
+            if (x < WIDTH && x + frame.width > 0 && y < HEIGHT && y + frame.height > 0) {
+                infos.add(new OrderingInfo(object, frame, x, y));
+            }
+        }
+        infos.sort(Comparator.comparingInt((OrderingInfo info) -> info.tx / 16 + info.ty / 16)
+                .thenComparingInt(info -> info.tx / 16)
+                .thenComparingInt(info -> info.ty).thenComparingInt(info -> info.tx)
+                .thenComparingInt(info -> info.object.z));
+        objects.clear();
+        List<OrderingInfo> nonflat = new ArrayList<>();
+        for (OrderingInfo info : infos) {
+            if (info.object.z == 0 && info.zsize == 0) {
+                objects.add(info.object);
+            } else {
+                nonflat.add(info);
+            }
+        }
+        for (int i = 0; i < nonflat.size(); i++) {
+            OrderingInfo a = nonflat.get(i);
+            for (int j = i + 1; j < nonflat.size(); j++) {
+                OrderingInfo b = nonflat.get(j);
+                int order = compare(a, b);
+                if (order < 0) {
+                    b.dependencies.add(a);
+                } else if (order > 0) {
+                    a.dependencies.add(b);
+                }
+            }
+        }
+        for (OrderingInfo info : nonflat) {
+            appendDependencies(info, objects);
+        }
+    }
+
+    private static void appendDependencies(OrderingInfo info, List<ObjectEntry> objects) {
+        if (info.visited) {
+            return;
+        }
+        info.visited = true;
+        for (OrderingInfo prerequisite : info.dependencies) {
+            appendDependencies(prerequisite, objects);
+        }
+        objects.add(info.object);
+    }
+
+    private final class OrderingInfo {
+
+        final ObjectEntry object;
+        final List<OrderingInfo> dependencies = new ArrayList<>();
+        boolean visited;
+        final ShapeRecord record;
+        final Rectangle area;
+        final int tx, ty, xmin, ymin, zmin, zmax, zsize;
+
+        OrderingInfo(ObjectEntry object, Frame frame, int left, int top) {
+            this.object = object;
+            record = game.records.get(object.shapeIndex);
+            tx = object.x;
+            ty = object.y;
+            xmin = tx - record.get3dXtiles(object.frameIndex) + 1;
+            ymin = ty - record.get3dYtiles(object.frameIndex) + 1;
+            // Some mod actors (including Avatar shape 1036) have flat TFA data.
+            // Use a standing human's height for ordering only.
+            zsize = object instanceof NpcLoader.Npc && record.get3dHeight() == 0 ? 4 : record.get3dHeight();
+            zmin = object.z - (zsize == 0 ? 1 : 0);
+            zmax = object.z + zsize - 1;
+            area = new Rectangle(left, top, frame.width, frame.height);
+        }
+    }
+
+    // Inclusive interval ordering also handles containment: the larger footprint
+    // starts farther northwest and ends farther southeast.
+    private static int compareRange(int minA, int maxA, int minB, int maxB) {
+        if (maxA < minB) {
+            return -1;
+        }
+        if (maxB < minA) {
+            return 1;
+        }
+        int startOrder = Integer.compare(minA, minB);
+        return startOrder != 0 ? startOrder : Integer.compare(maxB, maxA);
+    }
+
+    private static boolean overlaps(int minA, int maxA, int minB, int maxB) {
+        return minA <= maxB && minB <= maxA;
+    }
+
+    private static boolean coversSleeper(ObjectEntry bed, ObjectEntry actor) {
+        return (bed.shapeIndex == 696 || bed.shapeIndex == 1011)
+                && bed.frameIndex >= 4 && bed.frameIndex <= 16 && bed.frameIndex % 2 == 0
+                && actor instanceof NpcLoader.Npc && (actor.frameIndex & 15) == 13;
+    }
+
+    private static int compare(OrderingInfo a, OrderingInfo b) {
+        if (!a.area.overlaps(b.area)) {
+            return 0;
+        }
+        if (a.tx == b.tx && a.ty == b.ty && a.zmin == b.zmin) {
+            if (coversSleeper(a.object, b.object)) {
+                return 1;
+            }
+            if (coversSleeper(b.object, a.object)) {
+                return -1;
+            }
+        }
+        int x = compareRange(a.xmin, a.tx, b.xmin, b.tx);
+        int y = compareRange(a.ymin, a.ty, b.ymin, b.ty);
+        int z = compareRange(a.zmin, a.zmax, b.zmin, b.zmax);
+        boolean xover = overlaps(a.xmin, a.tx, b.xmin, b.tx);
+        boolean yover = overlaps(a.ymin, a.ty, b.ymin, b.ty);
+        boolean zover = overlaps(a.zmin, a.zmax, b.zmin, b.zmax);
+        if (x == 0 && y == 0 && z == 0) {
+            if (a.area.width < b.area.width && a.area.height < b.area.height) {
+                return -1;
+            }
+            return a.area.width > b.area.width && a.area.height > b.area.height ? 1 : 0;
+        }
+        if (xover && yover && zover) {
+            if (a.zsize == 0 || b.zsize == 0) {
+                return Integer.compare(a.zsize, b.zsize);
+            }
+            if (a.object.z == b.object.z) {
+                // A taller sprite wins this tie only when its anchor is also
+                // southeast. Height alone must not pull
+                // a north wall over a foreground body whose footprint overlaps it.
+                if (a.zsize - b.zsize > 1 && a.tx >= b.tx && a.ty >= b.ty) {
+                    return 1;
+                }
+                if (b.zsize - a.zsize > 1 && b.tx >= a.tx && b.ty >= a.ty) {
+                    return -1;
+                }
+            }
+        }
+        if (x >= 0 && y >= 0 && z >= 0) {
+            return 1;
+        }
+        if (x <= 0 && y <= 0 && z <= 0) {
+            return -1;
+        }
+        if (yover) {
+            if (xover) {
+                return z;
+            }
+            if (zover || z == 0 || x == z) {
+                return x;
+            }
+            if (a.zmax / 5 < b.zmin / 5 && b.record.occludes()) {
+                return -1;
+            }
+            return b.zmax / 5 < a.zmin / 5 && a.record.occludes() ? 1 : 0;
+        }
+        if (xover) {
+            return zover || z == 0 || y == z ? y : 0;
+        }
+        if (x == -1 && y == -1) {
+            return zover || z <= 0 ? -1 : 0;
+        }
+        if (x == 1 && y == 1) {
+            if (zover || z >= 0) {
+                return 1;
+            }
+            return a.zmax / 5 < b.zmin / 5 ? -1 : 0;
+        }
+        return 0;
+    }
+}

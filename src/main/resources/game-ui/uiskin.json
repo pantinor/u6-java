@@ -1,0 +1,575 @@
+{
+    "com.badlogic.gdx.graphics.g2d.BitmapFont": {
+        "font12": {
+            "file": "fonts/AlegreyaSans-Regular.ttf",
+            "magFilter": "Linear",
+            "minFilter": "Linear",
+            "size": 12
+        },
+        "font14": {
+            "file": "fonts/AlegreyaSans-Regular.ttf",
+            "magFilter": "Linear",
+            "minFilter": "Linear",
+            "size": 14
+        },
+        "font16": {
+            "file": "fonts/AlegreyaSans-Regular.ttf",
+            "magFilter": "Linear",
+            "minFilter": "Linear",
+            "size": 16
+        },
+        "font24": {
+            "file": "fonts/AlegreyaSans-Regular.ttf",
+            "magFilter": "Linear",
+            "minFilter": "Linear",
+            "size": 24
+        },
+        "bold24": {
+            "file": "fonts/AlegreyaSans-Medium.ttf",
+            "magFilter": "Linear",
+            "minFilter": "Linear",
+            "size": 24,
+            "borderWidth": 0.55,
+            "borderColor": {
+                "r": 1,
+                "g": 1,
+                "b": 1,
+                "a": 1
+            }
+        },
+        "medium12": {
+            "file": "fonts/AlegreyaSans-Medium.ttf",
+            "magFilter": "Linear",
+            "minFilter": "Linear",
+            "size": 12
+        },
+        "medium16": {
+            "file": "fonts/AlegreyaSans-Medium.ttf",
+            "magFilter": "Linear",
+            "minFilter": "Linear",
+            "size": 16
+        },
+        "medium24": {
+            "file": "fonts/AlegreyaSans-Medium.ttf",
+            "magFilter": "Linear",
+            "minFilter": "Linear",
+            "size": 24
+        },
+        "title24": {
+            "file": "fonts/Cinzel.ttf",
+            "magFilter": "Linear",
+            "minFilter": "Linear",
+            "size": 24
+        },
+        "splashSubtitle": {
+            "file": "fonts/Cinzel.ttf",
+            "magFilter": "Linear",
+            "minFilter": "Linear",
+            "size": 36,
+            "characters": " ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz",
+            "borderWidth": 1.5,
+            "shadowOffsetY": 2
+        },
+        "hud18": {
+            "file": "fonts/AlegreyaSans-Regular.ttf",
+            "magFilter": "Linear",
+            "minFilter": "Linear",
+            "size": 18
+        }
+    },
+    "com.badlogic.gdx.graphics.Color": {
+        "green": {
+            "a": 1,
+            "b": 0,
+            "g": 1,
+            "r": 0
+        },
+        "white": {
+            "a": 1,
+            "b": 1,
+            "g": 1,
+            "r": 1
+        },
+        "blue": {
+            "a": 1,
+            "b": 1,
+            "g": 0,
+            "r": 0
+        },
+        "red": {
+            "a": 1,
+            "b": 0,
+            "g": 0,
+            "r": 1
+        },
+        "yellow": {
+            "a": 1,
+            "b": 1,
+            "g": 1,
+            "r": 1
+        },
+        "black": {
+            "a": 1,
+            "b": 0,
+            "g": 0,
+            "r": 0
+        },
+        "error": {
+            "r": 1,
+            "b": 0.3,
+            "g": 0.4,
+            "a": 1
+        }
+    },
+    "com.badlogic.gdx.scenes.scene2d.ui.Skin$TintedDrawable": {
+        "clear": {
+            "name": "white",
+            "color": {
+                "r": 0,
+                "g": 0,
+                "b": 0,
+                "a": 0
+            }
+        },
+        "light": {
+            "name": "white",
+            "color": {
+                "r": 0.7,
+                "g": 0.7,
+                "b": 0.7,
+                "a": 0.5
+            }
+        },
+        "very-dim": {
+            "name": "white",
+            "color": {
+                "r": 0,
+                "g": 0,
+                "b": 0,
+                "a": 0.8
+            }
+        },
+        "dim": {
+            "name": "white",
+            "color": {
+                "r": 0,
+                "g": 0,
+                "b": 0,
+                "a": 0.45
+            }
+        },
+        "dimmer": {
+            "name": "white",
+            "color": {
+                "r": 0,
+                "g": 0,
+                "b": 0,
+                "a": 0.35
+            }
+        },
+        "dimmest": {
+            "name": "white",
+            "color": {
+                "r": 0,
+                "g": 0,
+                "b": 0,
+                "a": 0.1
+            }
+        },
+        "black": {
+            "name": "white",
+            "color": {
+                "r": 0,
+                "g": 0,
+                "b": 0,
+                "a": 1
+            }
+        },
+        "log-background": {
+            "name": "white",
+            "color": {
+                "r": 0.1,
+                "g": 0.1,
+                "b": 0.1,
+                "a": 1
+            }
+        }
+    },
+    "com.badlogic.gdx.scenes.scene2d.ui.Button$ButtonStyle": {
+        "default": {
+            "down": "default-round-down",
+            "up": "default-round"
+        },
+        "blue": {
+            "down": "textfield",
+            "up": "bluefield"
+        },
+        "red": {
+            "down": "textfield",
+            "up": "redfield"
+        },
+        "green": {
+            "down": "textfield",
+            "up": "greenfield"
+        },
+        "yellow": {
+            "down": "textfield",
+            "up": "yellowfield"
+        },
+        "toggle": {
+            "down": "default-round-down",
+            "checked": "default-round-down",
+            "up": "default-round"
+        }
+    },
+    "com.badlogic.gdx.scenes.scene2d.ui.TextButton$TextButtonStyle": {
+        "default": {
+            "down": "textfield",
+            "up": "bluefield",
+            "over": "textfield",
+            "font": "medium16",
+            "fontColor": "white",
+            "downFontColor": "white"
+        },
+        "default-12": {
+            "down": "textfield",
+            "up": "bluefield",
+            "over": "textfield",
+            "font": "medium12",
+            "fontColor": "white",
+            "downFontColor": "white"
+        },
+        "default-12-red": {
+            "down": "textfield",
+            "up": "redfield",
+            "over": "textfield",
+            "font": "medium12",
+            "fontColor": "white",
+            "downFontColor": "white"
+        },
+        "default-12-green": {
+            "down": "textfield",
+            "up": "greenfield",
+            "over": "textfield",
+            "font": "medium12",
+            "fontColor": "white",
+            "downFontColor": "white"
+        },
+        "default-12-yellow": {
+            "down": "textfield",
+            "up": "yellowfield",
+            "over": "textfield",
+            "font": "medium12",
+            "fontColor": "white",
+            "downFontColor": "white"
+        },
+        "default-16": {
+            "down": "textfield",
+            "up": "bluefield",
+            "over": "textfield",
+            "font": "medium16",
+            "fontColor": "white",
+            "downFontColor": "white"
+        },
+        "default-16-red": {
+            "down": "textfield",
+            "up": "redfield",
+            "over": "textfield",
+            "font": "medium16",
+            "fontColor": "white",
+            "downFontColor": "white"
+        },
+        "default-16-green": {
+            "down": "textfield",
+            "up": "greenfield",
+            "over": "textfield",
+            "font": "medium16",
+            "fontColor": "white",
+            "downFontColor": "white"
+        },
+        "default-16-yellow": {
+            "down": "textfield",
+            "up": "yellowfield",
+            "over": "textfield",
+            "font": "medium16",
+            "fontColor": "white",
+            "downFontColor": "white"
+        },
+        "default-24": {
+            "down": "textfield",
+            "up": "bluefield",
+            "over": "textfield",
+            "font": "medium24",
+            "fontColor": "white",
+            "downFontColor": "white"
+        },
+        "default-24-red": {
+            "down": "textfield",
+            "up": "redfield",
+            "over": "textfield",
+            "font": "medium24",
+            "fontColor": "white",
+            "downFontColor": "white"
+        },
+        "default-24-green": {
+            "down": "textfield",
+            "up": "greenfield",
+            "over": "textfield",
+            "font": "medium24",
+            "fontColor": "white",
+            "downFontColor": "white"
+        },
+        "default-24-yellow": {
+            "down": "textfield",
+            "up": "yellowfield",
+            "over": "textfield",
+            "font": "medium24",
+            "fontColor": "white",
+            "downFontColor": "white"
+        }
+    },
+    "com.badlogic.gdx.scenes.scene2d.ui.ScrollPane$ScrollPaneStyle": {
+        "default": {
+            "vScroll": "dimmest",
+            "vScrollKnob": "default-round",
+            "hScrollKnob": "default-round",
+            "hScroll": "dimmest",
+            "background": "clear"
+        }
+    },
+    "com.badlogic.gdx.scenes.scene2d.ui.SelectBox$SelectBoxStyle": {
+        "default-12": {
+            "font": "font12",
+            "fontColor": "white",
+            "background": "dimmest",
+            "scrollStyle": "default",
+            "listStyle": {
+                "fontColorUnselected": "white",
+                "selection": "light",
+                "fontColorSelected": "white",
+                "font": "font12",
+                "background": "dimmer"
+            }
+        },
+        "default-16": {
+            "font": "font16",
+            "fontColor": "white",
+            "background": "dimmest",
+            "scrollStyle": "default",
+            "listStyle": {
+                "fontColorUnselected": "white",
+                "selection": "light",
+                "fontColorSelected": "white",
+                "font": "font16",
+                "background": "dimmer"
+            }
+        },
+        "default-16-dark-background": {
+            "font": "font16",
+            "fontColor": "white",
+            "background": "dimmest",
+            "scrollStyle": "default",
+            "listStyle": {
+                "fontColorUnselected": "white",
+                "selection": "light",
+                "fontColorSelected": "white",
+                "font": "font16",
+                "background": "very-dim"
+            }
+        }
+    },
+    "com.badlogic.gdx.scenes.scene2d.ui.SplitPane$SplitPaneStyle": {
+        "default-vertical": {
+            "handle": "default-splitpane-vertical"
+        },
+        "default-horizontal": {
+            "handle": "default-splitpane"
+        }
+    },
+    "com.badlogic.gdx.scenes.scene2d.ui.Window$WindowStyle": {
+        "default": {
+            "titleFont": "title24",
+            "background": "default-window",
+            "titleFontColor": "white"
+        },
+        "custom": {
+            "titleFont": "title24",
+            "background": "default-window",
+            "titleFontColor": "white"
+        },
+        "dialog": {
+            "titleFont": "title24",
+            "background": "default-window",
+            "titleFontColor": "white",
+            "stageBackground": "dim"
+        }
+    },
+    "com.badlogic.gdx.scenes.scene2d.ui.Slider$SliderStyle": {
+        "default-horizontal": {
+            "background": "default-slider",
+            "knob": "default-slider-knob"
+        }
+    },
+    "com.badlogic.gdx.scenes.scene2d.ui.Label$LabelStyle": {
+        "default": {
+            "font": "font16",
+            "fontColor": "white",
+            "background": "clear"
+        },
+        "default-12": {
+            "font": "font12",
+            "fontColor": "white",
+            "background": "clear"
+        },
+        "default-14": {
+            "font": "font14",
+            "fontColor": "white",
+            "background": "clear"
+        },
+        "default-16": {
+            "font": "font16",
+            "fontColor": "white",
+            "background": "clear"
+        },
+        "default-24": {
+            "font": "font24",
+            "fontColor": "white",
+            "background": "clear"
+        },
+        "section": {
+            "background": "clear",
+            "fontColor": "white",
+            "font": "medium16"
+        },
+        "error": {
+            "background": "clear",
+            "fontColor": "error",
+            "font": "font16"
+        },
+        "hud16": {
+            "background": "clear",
+            "fontColor": "black",
+            "font": "font16"
+        },
+        "hud": {
+            "background": "clear",
+            "fontColor": "black",
+            "font": "hud18"
+        }
+    },
+    "com.badlogic.gdx.scenes.scene2d.ui.TextField$TextFieldStyle": {
+        "default-12": {
+            "selection": "selection",
+            "background": "textfield",
+            "font": "medium12",
+            "fontColor": "white",
+            "cursor": "cursor"
+        },
+        "default-16": {
+            "selection": "selection",
+            "background": "textfield",
+            "font": "medium16",
+            "fontColor": "white",
+            "cursor": "cursor"
+        },
+        "default": {
+            "selection": "selection",
+            "background": "textfield",
+            "font": "medium16",
+            "fontColor": "white",
+            "cursor": "cursor"
+        }
+    },
+    "com.badlogic.gdx.scenes.scene2d.ui.CheckBox$CheckBoxStyle": {
+        "default-12": {
+            "checkboxOn": "check-on",
+            "checkboxOff": "check-off",
+            "font": "font12",
+            "fontColor": "white"
+        },
+        "default-16": {
+            "checkboxOn": "check-on",
+            "checkboxOff": "check-off",
+            "font": "font16",
+            "fontColor": "white"
+        },
+        "default": {
+            "checkboxOn": "check-on",
+            "checkboxOff": "check-off",
+            "font": "font16",
+            "fontColor": "white"
+        },
+        "radio": {
+            "checkboxOff": "check-off",
+            "fontColor": "white",
+            "checkboxOn": "check-on",
+            "font": "font16"
+        }
+    },
+    "com.badlogic.gdx.scenes.scene2d.utils.NinePatchDrawable": {
+        "list-selection-padded": {
+            "patch": "default-select-selection",
+            "leftWidth": 6,
+            "rightWidth": 6,
+            "topHeight": 1,
+            "bottomHeight": 1
+        }
+    },
+    "com.badlogic.gdx.scenes.scene2d.ui.List$ListStyle": {
+        "default-12": {
+            "fontColorUnselected": "white",
+            "selection": "light",
+            "fontColorSelected": "white",
+            "font": "font12",
+            "background": "dimmer"
+        },
+        "default-16": {
+            "fontColorUnselected": "white",
+            "selection": "light",
+            "fontColorSelected": "white",
+            "font": "font16",
+            "background": "dimmer"
+        },
+        "default-12-padded": {
+            "fontColorUnselected": "white",
+            "selection": "list-selection-padded",
+            "fontColorSelected": "white",
+            "font": "font12",
+            "background": "dimmer"
+        },
+        "default-12-padded-clear": {
+            "fontColorUnselected": "white",
+            "selection": "list-selection-padded",
+            "fontColorSelected": "white",
+            "font": "font12",
+            "background": "clear"
+        },
+        "default-16-padded": {
+            "fontColorUnselected": "white",
+            "selection": "list-selection-padded",
+            "fontColorSelected": "white",
+            "font": "font16",
+            "background": "dimmer"
+        },
+        "default-16-padded-clear": {
+            "fontColorUnselected": "white",
+            "selection": "list-selection-padded",
+            "fontColorSelected": "white",
+            "font": "font16",
+            "background": "clear"
+        }
+    },
+    "com.badlogic.gdx.scenes.scene2d.ui.Touchpad$TouchpadStyle": {
+        "default": {
+            "background": "default-pane",
+            "knob": "default-round-large"
+        }
+    },
+    "com.badlogic.gdx.scenes.scene2d.ui.Tree$TreeStyle": {
+        "default": {
+            "minus": "tree-minus",
+            "plus": "tree-plus",
+            "selection": "default-select-selection"
+        }
+    }
+}
