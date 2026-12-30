@@ -12,6 +12,8 @@ final class ItemNames {
             return ((NpcLoader.Npc) item).name;
         }
         int shape = item.shapeIndex, frame = item.frameIndex & 31;
+        if (shape == Shapes.RUNE && frame == Usecode.COMPASSION) return "Rune of Compassion";
+        if (shape == Shapes.MOONSTONE && frame == 1) return "Moonstone of Compassion";
         String override = ShapeInfo.getFrameName(shape, frame, item.quality);
         if (override != null) {
             return format(override.trim(), item.quantity);

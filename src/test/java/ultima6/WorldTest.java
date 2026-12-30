@@ -3,6 +3,7 @@ package ultima6;
 import java.io.IOException;
 import java.util.Arrays;
 import org.testng.annotations.Test;
+import ultima6.GameAssets.FlexArchive;
 import static org.testng.Assert.*;
 
 public class WorldTest {
@@ -103,7 +104,7 @@ public class WorldTest {
         ShapeArchive art = new ShapeArchive();
         for (boolean house : new boolean[]{false, true}) {
             GameData world = GameDataLoader.newGame(art, house);
-            PlayerMovement movement = new PlayerMovement(world);
+            Movement movement = new Movement(world);
             assertEquals(world.members.size(), house ? 1 : 4);
             for (NpcLoader.Npc member : world.members) {
                 assertTrue(member.hp > 0 && member.strength >= member.hp);
@@ -161,7 +162,7 @@ public class WorldTest {
         }
         game.renderer.render(new int[GameData.WIDTH * GameData.HEIGHT], false);
         assertSame(game.renderer.pick(176, 93), game.npcs.get(148));
-        PlayerMovement walker = new PlayerMovement(game);
+        Movement walker = new Movement(game);
         assertTrue(walker.walkTo(936, 1062, 3));
         for (Direction direction; (direction = walker.nextStep()) != null;) {
             assertTrue(walker.move(direction.dx, direction.dy));
@@ -200,13 +201,13 @@ public class WorldTest {
         advanceToTopics(session);
         assertTrue(session.choices().contains("Yes"));
         session.choose("Yes");
-        assertTrue(state.flag(UsecodeWorld.ASKED_NYSTUL_ABOUT_ORB));
+        assertTrue(state.flag(Usecode.ASKED_NYSTUL_ABOUT_ORB));
         session = state.interact(british, 540);
         advanceToTopics(session);
         assertTrue(session.text().contains("Good morning, Avatar"));
         assertTrue(session.choices().contains("orb"));
         session.choose("orb");
-        assertTrue(state.flag(UsecodeWorld.ASKED_LB_ABOUT_ORB));
+        assertTrue(state.flag(Usecode.ASKED_LB_ABOUT_ORB));
         assertSame(key, game.inventory.find(game.avatar, 641, 28, 1));
     }
 

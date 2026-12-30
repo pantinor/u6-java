@@ -11,7 +11,7 @@ final class U7MapRenderer {
     private final List<ObjectEntry> visible = new ArrayList<>();
     private final GameData game;
     private final ObjectRendering objects;
-    final WorldVisibility visibility;
+    final Visibility visibility;
 
     boolean advance(float delta) { return objects.advance(delta); }
     private final int[] indices = new int[256];
@@ -22,7 +22,7 @@ final class U7MapRenderer {
     U7MapRenderer(GameData game) {
         this.game = game;
         objects = new ObjectRendering(game);
-        visibility = new WorldVisibility(game);
+        visibility = new Visibility(game);
         for (int i = 0; i < indices.length; i++) {
             indices[i] = i;
         }
@@ -167,6 +167,21 @@ final class U7MapRenderer {
         }
     }
 
+    // The violet field has a transparent centre and only a few opaque pixels.
+    ObjectEntry pickField(int px, int py) {
+        if (visibility.isMasked(px, py)) return null;
+        for (int i = visible.size() - 1; i >= 0; i--) {
+            var field = visible.get(i);
+            if (field.hidden || field.shapeIndex != Shapes.FORCEFIELD) continue;
+            var frame = objects.frameFor(field);
+            int x = px - objects.left(field.x, field.z, frame);
+            int y = py - objects.top(field.y, field.z, frame);
+            if (x >= 0 && y >= 0 && x < frame.width && y < frame.height) return field;
+        }
+        var item = pick(px, py);
+        return item == null ? null : game.inventory.protectingField(item);
+    }
+
     ObjectEntry pick(int px, int py) {
         if (visibility.isMasked(px, py)) return null;
         for (int i = visible.size() - 1; i >= 0; i--) {
@@ -190,4 +205,40 @@ final class U7MapRenderer {
         frame.draw(pixels, WIDTH, objects.left(tx, z, frame), objects.top(ty, z, frame), indices);
     }
 
+    /** U7 roof cutoff and dungeon masking, projected into the software viewport. */
+    static final class Visibility {
+        static final int NO_CUTOFF = Integer.MAX_VALUE;
+        private final GameData game;
+        private int cutoff = NO_CUTOFF, dungeon;
+
+        Visibility(GameData game) { this.game = game; }
+
+        void update(boolean showRoofs) {
+            var a = game.avatar;
+            int blocked = game.collision.lowestBlockedLift(a.x, a.y, a.z + NavigationMap.HEIGHT);
+            cutoff = showRoofs || blocked < 0 ? NO_CUTOFF : blocked;
+            int ceiling = game.collision.dungeonLiftAt(a.x, a.y);
+            dungeon = ceiling > a.z && ceiling >= cutoff ? ceiling : 0;
+        }
+
+        int getCutoffLift() { return cutoff; }
+
+        boolean isMasked(int px, int py) {
+            if (dungeon == 0) return false;
+            int x = game.avatar.x + Math.floorDiv(px - WIDTH / 2 + 4 + dungeon * 4, 8);
+            int y = game.avatar.y + Math.floorDiv(py - HEIGHT / 2 + 4 + dungeon * 4, 8);
+            return game.collision.dungeonLiftAt(x, y) == 0;
+        }
+
+        void mask(int[] pixels) {
+            if (dungeon == 0) return;
+            for (int y = 0; y < HEIGHT; y++) {
+                for (int x = 0; x < WIDTH;) {
+                    int end = Math.min(WIDTH, x + 8 - ((x - WIDTH / 2 + 4 + dungeon * 4) & 7));
+                    if (isMasked(x, y)) Arrays.fill(pixels, y * WIDTH + x, y * WIDTH + end, 0x000000ff);
+                    x = end;
+                }
+            }
+        }
+    }
 }

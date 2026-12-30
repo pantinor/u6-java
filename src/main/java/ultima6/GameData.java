@@ -1,9 +1,12 @@
 package ultima6;
 
+import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.BitSet;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 import ultima6.NpcLoader.Npc;
 import ultima6.Shapes.ShapeClass;
 
@@ -23,25 +26,29 @@ final class GameData {
     final List<Npc> members;
     final Npc avatar;
     WorldMap worldMap;
-    final WorldTransition travel = new WorldTransition(this);
     final EggHatcher eggs = new EggHatcher(this);
     final int startMinute;
-    final UsecodeWorld usecode;
+    final Usecode usecode;
     final Inventory inventory;
     final NpcSimulation simulation;
     WorldCollision collision = new WorldCollision(this);
     final U7MapRenderer renderer = new U7MapRenderer(this);
-    final byte[] globalFlags;
     private final List<ObjectEntry> objects = new ArrayList<>();
     int step, facing = 16;
     private ObjectEntry gate;
 
-    GameData(ShapeArchive art, List<Npc> npcs, WorldMap worldMap, byte[] flags) {
+    // Each visited map retains its own mutable objects and collision cache.
+    private record Area(Region[][] regions, WorldCollision collision) {}
+    private final Map<WorldMap, Area> visited = new EnumMap<>(WorldMap.class);
+    private final Map<String, ByteBuffer> initialFiles;
+
+    GameData(ShapeArchive art, List<Npc> npcs, WorldMap worldMap, byte[] flags, Map<String, ByteBuffer> save) {
         this.art = art;
         this.records = art.records;
         this.npcs = npcs;
         this.worldMap = worldMap;
-        this.globalFlags = flags;
+        initialFiles = Map.copyOf(save);
+        visited.put(worldMap, new Area(regions, collision));
         this.avatar = npcs.get(0);
         startMinute = worldMap == WorldMap.DUNGEONS_1 ? 17 * 60 : 9 * 60;
         members = new ArrayList<>(worldMap == WorldMap.BRITANNIA
@@ -50,7 +57,7 @@ final class GameData {
             register(npc);
         }
         inventory = new Inventory(this);
-        usecode = new UsecodeWorld(this);
+        usecode = new Usecode(this, flags);
         simulation = new NpcSimulation(this);
     }
 
@@ -85,8 +92,68 @@ final class GameData {
         return chunkAt(x, y).shapes[(y & 15) * 16 + (x & 15)];
     }
 
+    private void select(WorldMap map, Area area) {
+        worldMap = map;
+        regions = area.regions;
+        collision = area.collision;
+    }
+
+    private void leaveResidents() {
+        for (var n : npcs) {
+            if (n.currentChunk != null && !members.contains(n)) {
+                n.currentChunk.objects.remove(n);
+                n.currentChunk = null;
+            }
+        }
+    }
+
+    boolean travelTo(WorldMap map, int x, int y, int z) {
+        if (map == null || !NavigationMap.inside(x, y) || z < 0 || z >= 28) return false;
+        WorldMap previous = worldMap;
+        if (map == previous) {
+            if (!land(x, y, z)) return false;
+            eggs.arrived();
+            return true;
+        }
+        int checkpoint = objectCount();
+        boolean complete = false;
+        leaveResidents();
+        try {
+            Area area = visited.get(map);
+            if (area == null) {
+                area = new Area(new Region[REGIONS_PER_AXIS][REGIONS_PER_AXIS], new WorldCollision(this));
+                select(map, area);
+                GameDataLoader.loadArea(this, initialFiles);
+            } else {
+                select(map, area);
+            }
+            NpcLoader.populateResidents(this);
+            if (!land(x, y, z)) return false;
+            visited.put(map, area);
+            complete = true;
+            simulation.arrived();
+            eggs.arrived();
+            return true;
+        } catch (IOException invalid) {
+            System.getLogger(GameData.class.getName()).log(System.Logger.Level.WARNING,
+                    "Could not load " + map.archive, invalid);
+            return false;
+        } finally {
+            if (!complete) {
+                leaveResidents();
+                discardAfter(checkpoint);
+                select(previous, visited.get(previous));
+                try {
+                    NpcLoader.populateResidents(this);
+                } catch (IOException impossible) {
+                    throw new java.io.UncheckedIOException(impossible);
+                }
+            }
+        }
+    }
+
     boolean teleport(int x, int y) {
-        return travel.to(worldMap, x, y, 0);
+        return travelTo(worldMap, x, y, 0);
     }
 
     boolean land(int x, int y, int lift) {
@@ -321,7 +388,7 @@ final class GameData {
         int weaponUse, weaponRange, weaponBonus;
         int ammo = -1, projectile = -1, missileSpeed = 3, rotation;
         boolean returns, deleteDepleted, noBlocking, explodes;
-        Ammunition ammunition;
+        Equipment.Ammunition ammunition;
         int weaponPowers, weaponUsecode;
         boolean lucky, autoHit, noDamage;
         boolean readySpell;

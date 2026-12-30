@@ -14,7 +14,7 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
 
     private final Ultima6 app;
     private final GameData game;
-    private final PlayerMovement movement;
+    private final Movement movement;
     private final ConversationPanel panel;
     private final Vector2 mouse = new Vector2();
     private Usecode.Session session;
@@ -36,11 +36,12 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
     private boolean roofs;
     private float delay;
     private Npc candidate;
+    private ObjectEntry targetingRune;
 
     GameScreen(Ultima6 app, GameData game) {
         this.app = app;
         this.game = game;
-        movement = new PlayerMovement(game);
+        movement = new Movement(game);
         panel = app.panel;
         actions = new ItemInteraction(game);
 
@@ -72,6 +73,8 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
                 dialogKeys();
             } else if (session != null) {
                 dialogue(click);
+            } else if (targetingRune != null) {
+                targetField(click);
             } else if (pressed(Keys.ESCAPE) && held == null) {
                 app.menu();
                 return;
@@ -94,6 +97,25 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
             app.batch.draw(icon, mouse.x + 6, mouse.y + 6, icon.getWidth() * scale, icon.getHeight() * scale);
             app.batch.end();
         }
+    }
+
+    private void targetField(boolean click) {
+        if (pressed(Keys.ESCAPE) || Gdx.input.isButtonJustPressed(Buttons.RIGHT)) {
+            targetingRune = null;
+            panel.notice("");
+            return;
+        }
+        if (!click) return;
+        hit();
+        var field = inside ? game.renderer.pickField(px, py) : null;
+        String error = game.usecode.runeError(targetingRune, field);
+        if (error != null) {
+            panel.notice(error + "  Esc to cancel.");
+            return;
+        }
+        session = new Usecode.Shrine(game, targetingRune, field);
+        targetingRune = null;
+        panel.conversation(game.art, session);
     }
 
     private void dialogue(boolean click) throws IOException {
@@ -119,6 +141,7 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
                 return;
             }
             active = session.choose(option);
+            if (session instanceof Usecode.Shrine) app.upload(game, roofs);
         }
         if (active) {
             panel.conversation(game.art, session);
@@ -163,7 +186,9 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
             return;
         }
         String message;
-        if (game.inventory.container(item)) {
+        if (item.shapeIndex == Shapes.FORCEFIELD || game.inventory.protectingField(item) != null) {
+            message = "A force field protects the moonstone. Use the matching rune from your inventory.";
+        } else if (game.inventory.container(item)) {
             message = actions.unlockChest(item);
             if (message.isEmpty()) {
                 openInventory(item);
@@ -209,7 +234,7 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
     private void approach(ObjectEntry item) throws IOException {
         if (game.inventory.reachable(item)) {
             activate(item);
-        } else if (movement.walkTo(item.x, item.y, 1)) {
+        } else if (movement.walkTo(item.x, item.y, item.shapeIndex == Shapes.FORCEFIELD ? 2 : 1)) {
             pending = item;
         } else {
             panel.notice("No clear path.");
@@ -333,7 +358,7 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
             }
             String notice = game.eggs.notice();
             if (notice != null) panel.notice(notice);
-            delay = PlayerMovement.STEP_SECONDS * (d.dx != 0 && d.dy != 0 ? 1.414f : 1);
+            delay = Movement.STEP_SECONDS * (d.dx != 0 && d.dy != 0 ? 1.414f : 1);
         } else {
             dirty |= game.step != 0;
             movement.stand();
@@ -415,7 +440,7 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
             stats.show(panel.stage, null);
             stats.fit(panel.stage);
         } else {
-            goTo = new GoToDialog(game, panel.skin, game.avatar.x, game.avatar.y, (map, x, y) -> game.travel.to(map, x, y, 0), this::closed);
+            goTo = new GoToDialog(game, panel.skin, game.avatar.x, game.avatar.y, (map, x, y) -> game.travelTo(map, x, y, 0), this::closed);
             goTo.open(panel.stage);
         }
         captureInput();
@@ -470,7 +495,7 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
     private void read(ObjectEntry item) {
         pages = Books.pages(item);
         if (item.shapeIndex == 642 && item.quality == 26 || item.shapeIndex == 1171 && item.quality == 8) {
-            game.usecode.setFlag(1008);
+            game.usecode.setFlag(Usecode.LEARNED_MANTRA_SPIRITUALITY);
         }
         page = 0;
         displayPage();
@@ -483,6 +508,15 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
     @Override
     public String activate(Inventory source, ObjectEntry item, ItemInteraction.Action action) {
         switch (action) {
+            case RUNE:
+                if (!game.members.contains(Inventory.root(item)) || game.inventory.locked(item.owner)) {
+                    return "Carry the rune first.";
+                }
+                stop();
+                inventory.dismiss();
+                targetingRune = item;
+                panel.notice("Select the shrine's force field. Esc to cancel.");
+                return null;
             case FOOD:
                 source.eat(item, (Npc) source.holder);
                 return ItemNames.name(source.holder) + " ate " + ItemNames.name(item) + ".";

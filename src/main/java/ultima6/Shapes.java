@@ -14,6 +14,7 @@ final class Shapes {
     static final int FOOD = 377, GOLD = 644, REAGENTS = 842, POTION = 340;
     static final int SEXTANT = 650, DESK_ITEM = 675, AMULET = 955;
     static final int TORCH = 595, LIT_TORCH = 701, BACKPACK = 801;
+    static final int RUNE = 877, FORCEFIELD = 1152, MOONSTONE = 1139;
     static final int FLOOR = 1014, FLOOR_ALT = 1016, CARPET = 269, STEP = 426, HIGH_STEP = 427;
 
     static boolean isEditorMarker(int id) {

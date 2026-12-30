@@ -45,9 +45,9 @@ public class SimulationTest {
         GameData game = castle();
         var sim = game.simulation;
         Npc king = game.npcs.get(148);
-        assertEquals(NpcSchedules.at(king, 0).type, NpcSimulation.SLEEP);
-        assertEquals(NpcSchedules.at(king, 719).type, NpcSimulation.SIT);
-        assertEquals(NpcSchedules.at(king, 720).type, 26);
+        assertEquals(NpcLoader.scheduleAt(king, 0).type, NpcSimulation.SLEEP);
+        assertEquals(NpcLoader.scheduleAt(king, 719).type, NpcSimulation.SIT);
+        assertEquals(NpcLoader.scheduleAt(king, 720).type, 26);
         sim.update(4.75f, null);
         assertEquals(sim.gameMinutes(), 540);
         sim.update(.25f, null);
@@ -87,7 +87,7 @@ public class SimulationTest {
         }
         assertTrue(steps > 40);
         for (Npc n : new Npc[]{king, guard}) {
-            var destination = NpcSchedules.at(n, sim.gameMinutes());
+            var destination = NpcLoader.scheduleAt(n, sim.gameMinutes());
             assertTrue(Math.abs(n.x - destination.x) <= 3 && Math.abs(n.y - destination.y) <= 3, n.name);
         }
         assertTrue(g.chunkAt(956, 1098).objects.stream().anyMatch(o ->
@@ -110,7 +110,7 @@ public class SimulationTest {
         sim.recruit(companion);
         assertEquals(g.members.size(), 4);
         assertSame(companion.equipped(Equipment.Slot.BACKPACK), pack);
-        var movement = new PlayerMovement(g);
+        var movement = new Movement(g);
         assertTrue(movement.walkTo(936, 1087, 1));
         for (Direction d; (d = movement.nextStep()) != null;) {
             assertTrue(movement.move(d.dx, d.dy));
@@ -158,7 +158,7 @@ public class SimulationTest {
             }
             assertSame(result.request, request);
             assertEquals(result.path.size(), 1);
-            assertFalse(new ActorMotion(game, king).step(result.path.get(0)));
+            assertFalse(new Movement.Actor(game, king).step(result.path.get(0)));
             assertEquals(king.x, request.startX);
             assertEquals(king.y, request.startY);
         }
@@ -253,6 +253,6 @@ public class SimulationTest {
         assertEquals(jaana.schedule, NpcSimulation.FOLLOW);
         g.simulation.dismiss(jaana);
         assertFalse(g.members.contains(jaana));
-        assertEquals(jaana.schedule, NpcSchedules.at(jaana, 720).type);
+        assertEquals(jaana.schedule, NpcLoader.scheduleAt(jaana, 720).type);
     }
 }

@@ -26,19 +26,19 @@ public class WorldSystemsTest {
         var cheese = g.inventory.giveOnce(g.avatar, Shapes.FOOD, 27, 0);
         var pad = put(g, 275, 936, 1071, 0);
         pad.egg = new EggData(0x4b, 100, 0x301, 153 << 8 | (891 & 255));
-        assertTrue(new PlayerMovement(g).move(1, 0));
+        assertTrue(new Movement(g).move(1, 0));
         assertEquals(g.worldMap, WorldMap.DUNGEONS_1);
         assertEquals(g.avatar.x, 891);
         assertEquals(g.avatar.y, 153);
         assertNull(g.npcs.get(148).currentChunk);
         assertSame(g.inventory.find(g.avatar, Shapes.FOOD, 27, 0), cheese);
         for (var member : g.members) assertEquals(member.map, 1);
-        assertFalse(g.travel.to(WorldMap.GARGOYLE, -1, 0, 0));
+        assertFalse(g.travelTo(WorldMap.GARGOYLE, -1, 0, 0));
         assertEquals(g.worldMap, WorldMap.DUNGEONS_1);
-        assertTrue(g.travel.to(WorldMap.DUNGEONS_2, 150, 87, 0));
-        assertTrue(g.travel.to(WorldMap.GARGOYLE, 376, 408, 3));
+        assertTrue(g.travelTo(WorldMap.DUNGEONS_2, 150, 87, 0));
+        assertTrue(g.travelTo(WorldMap.GARGOYLE, 376, 408, 3));
         assertEquals(g.avatar.z, 3);
-        assertTrue(g.travel.to(WorldMap.BRITANNIA, 935, 1071, 0));
+        assertTrue(g.travelTo(WorldMap.BRITANNIA, 935, 1071, 0));
         assertSame(g.regions, home);
         assertTrue(g.chunkAt(935, 1071).objects.contains(item));
         assertNotNull(g.npcs.get(148).currentChunk);
@@ -55,13 +55,13 @@ public class WorldSystemsTest {
         var g = castle();
         var pad = put(g, 275, 936, 1071, 0);
         pad.egg = new EggData(0x145, 100, 0, 3039);
-        var movement = new PlayerMovement(g);
+        var movement = new Movement(g);
         assertTrue(movement.move(1, 0));
-        assertTrue(g.usecode.flag(1036));
-        g.globalFlags[1036] = 0;
+        assertTrue(g.usecode.flag(Usecode.TOLD_ABOUT_CUBE));
+        g.usecode.clearFlag(Usecode.TOLD_ABOUT_CUBE);
         assertTrue(movement.move(-1, 0));
         assertTrue(movement.move(1, 0));
-        assertFalse(g.usecode.flag(1036));
+        assertFalse(g.usecode.flag(Usecode.TOLD_ABOUT_CUBE));
     }
 
     @Test
@@ -91,11 +91,132 @@ public class WorldSystemsTest {
         }
     }
 
+    private Usecode.Session talk(GameData game, int id) {
+        var npc = game.npcs.get(id);
+        assertNotNull(npc.currentChunk, npc.name);
+        assertTrue(game.teleport(npc.x, npc.y), npc.name);
+        assertTrue(new Movement(game).walkTo(npc.x, npc.y, 3), npc.name);
+        return game.usecode.interact(npc, game.simulation.gameMinutes());
+    }
+
+    @Test
+    public void compassionQuestFromCoveToMoonstone() throws IOException {
+        var g = castle();
+        int xp = g.avatar.experience, karma = g.npcs.get(246).experience;
+        var gertan = talk(g, 78);
+        choose(gertan, "battle", "slay", "magic");
+        assertTrue(gertan.text().contains("moonstone"));
+        assertFalse(talk(g, 30).choices().contains("compassion"));
+        assertFalse(talk(g, 24).choices().contains("rune"));
+        assertFalse(talk(g, 37).choices().contains("rune"));
+        choose(talk(g, 43), "name", "rune", "Conservatory");
+        choose(talk(g, 43), "rune");
+        choose(talk(g, 39), "compassion", "rune", "Ariana");
+        choose(talk(g, 24), "rune", "Yes", "Yes");
+        choose(talk(g, 37), "rune");
+        choose(talk(g, 24), "Yes");
+        assertFalse(g.usecode.flag(Usecode.ASKED_PARENTS_PERMISSION));
+        assertEquals(g.npcs.get(246).experience, karma);
+        var rune = g.inventory.find(g.avatar, Shapes.RUNE, Usecode.COMPASSION, -1);
+        assertNotNull(rune);
+        var actions = new ItemInteraction(g);
+        assertEquals(actions.action(g.inventory, rune, false, false), ItemInteraction.Action.RUNE);
+        assertTrue(g.teleport(1552, 1119));
+        var shrine = g.chunkAt(1552, 1119);
+        var stone = shrine.objects.stream().filter(o -> o.shapeIndex == Shapes.MOONSTONE).findFirst().orElseThrow();
+        var field = g.inventory.protectingField(stone);
+        assertNotNull(field);
+        assertFalse(g.inventory.transfer(stone, g.avatar, null).isEmpty());
+        assertFalse(g.inventory.drop(stone, g.avatar.x, g.avatar.y).isEmpty());
+        assertNotNull(g.usecode.runeError(rune, stone));
+        assertNull(g.usecode.runeError(rune, field));
+        var unknown = new Usecode.Shrine(g, rune, field);
+        assertEquals(unknown.choices().size(), 3);
+        assertFalse(unknown.choices().contains("Mu"));
+        choose(unknown, unknown.choices().get(0));
+        assertFalse(field.hidden);
+        choose(talk(g, 39), "compassion", "mantra");
+        choose(talk(g, 30), "compassion", "mantra");
+        assertEquals(g.avatar.experience, xp + 40);
+        assertNotNull(g.usecode.runeError(rune, field));
+        assertTrue(g.teleport(1552, 1119));
+        int[] pixels = new int[WIDTH * HEIGHT];
+        g.renderer.render(pixels, false);
+        boolean selectable = false;
+        for (int y = 140; y < 240; y++) for (int x = 140; x < 240; x++) {
+            if (g.renderer.pickField(x, y) == field) selectable = true;
+        }
+        assertTrue(selectable);
+        var attempt = new Usecode.Shrine(g, rune, field);
+        choose(attempt, attempt.choices().stream().filter(s -> !s.equals("Mu")).findFirst().orElseThrow());
+        assertFalse(rune.hidden);
+        assertFalse(field.hidden);
+        choose(new Usecode.Shrine(g, rune, field), "Mu", "No");
+        assertTrue(g.usecode.flag(Usecode.COMPASSION_FREED));
+        assertTrue(field.hidden);
+        assertTrue(rune.hidden);
+        assertNotNull(g.usecode.runeError(rune, field));
+        assertEquals(g.avatar.experience, xp + 140);
+        g.renderer.render(pixels, false);
+        boolean visible = false;
+        for (int y = 140; y < 240; y++) for (int x = 140; x < 240; x++) {
+            if (g.renderer.pick(x, y) == stone) visible = true;
+        }
+        assertTrue(visible);
+        assertEquals(g.inventory.transfer(stone, g.avatar, null), "");
+        assertTrue(g.inventory.carried(stone));
+        choose(talk(g, 24), "rune");
+        assertNull(g.inventory.find(g.avatar, Shapes.RUNE, Usecode.COMPASSION, -1));
+    }
+
+    @Test
+    public void approachingFromCompassionLandmarkAllowsDirectPickup() throws IOException {
+        var g = castle();
+        var rune = g.inventory.giveOnce(g.avatar, Shapes.RUNE, Usecode.COMPASSION, 0);
+        g.usecode.setFlag(Usecode.LEARNED_MANTRA_COMPASSION);
+        assertTrue(g.teleport(1554, 1141));
+        var movement = new Movement(g);
+        assertTrue(movement.walkTo(1552, 1119, 2));
+        for (Direction d; (d = movement.nextStep()) != null;) assertTrue(movement.move(d.dx, d.dy));
+        g.renderer.render(new int[WIDTH * HEIGHT], false);
+        ObjectEntry field = null;
+        for (int y = 130; y < 240 && field == null; y++) {
+            for (int x = 130; x < 240 && field == null; x++) field = g.renderer.pickField(x, y);
+        }
+        assertNotNull(field);
+        assertNull(g.usecode.runeError(rune, field));
+        choose(new Usecode.Shrine(g, rune, field), "Mu", "Yes");
+        assertNotNull(g.inventory.find(g.avatar, Shapes.MOONSTONE, 1, -1));
+        assertTrue(g.travelTo(WorldMap.DUNGEONS_1, 891, 153, 0));
+        assertTrue(g.travelTo(WorldMap.BRITANNIA, 1554, 1141, 0));
+        assertTrue(field.hidden);
+        assertTrue(g.usecode.flag(Usecode.COMPASSION_FREED));
+        assertNotNull(g.inventory.find(g.avatar, Shapes.MOONSTONE, 1, -1));
+    }
+
+    @Test
+    public void arianaAllowsRefusalAndPenalizesBluffOnlyOnce() throws IOException {
+        var g = castle();
+        int karma = g.npcs.get(246).experience;
+        choose(talk(g, 43), "job", "rune");
+        choose(talk(g, 30), "compassion", "rune", "mantra");
+        assertTrue(g.usecode.flag(Usecode.LEARNED_MANTRA_COMPASSION));
+        choose(talk(g, 24), "rune", "Yes", "No");
+        assertFalse(g.usecode.flag(Usecode.ASKEDARIANAABOUTRUNE));
+        choose(talk(g, 24), "rune", "Yes", "Yes");
+        choose(talk(g, 24), "No");
+        assertEquals(g.npcs.get(246).experience, karma);
+        choose(talk(g, 24), "Yes");
+        choose(talk(g, 24), "rune");
+        assertEquals(g.npcs.get(246).experience, karma - 10);
+        assertNotNull(g.inventory.find(g.avatar, Shapes.RUNE, Usecode.COMPASSION, -1));
+    }
+
     @Test
     public void castleConversationsAffectFlagsAndParty() throws IOException {
         var g = castle();
         choose(g.usecode.interact(g.npcs.get(55), 600), "job", "Lord British", "Mr. Nose");
-        assertTrue(g.usecode.flag(1106));
+        assertTrue(g.usecode.flag(Usecode.MR_NOSE));
         choose(g.usecode.interact(g.npcs.get(48), 600), "job");
         assertTrue(g.teleport(881, 1158));
         var mouse = g.npcs.get(6);
@@ -127,7 +248,7 @@ public class WorldSystemsTest {
         for (int i = 0; i < 2; i++) {
             g.inventory.giveOnce(g.avatar, 642, 0, 6);
             choose(g.usecode.interact(g.npcs.get(148), 600), "Sherry", "book", "Yes", "Wizard of Oz");
-            assertTrue(g.usecode.flag(1193));
+            assertTrue(g.usecode.flag(Usecode.FOUND_OZ_BOOK));
             assertEquals(g.avatar.experience, xp + 100);
             assertEquals(g.avatar.contents.stream().filter(o -> o.shapeIndex == 760).count(), gems + 10);
         }
@@ -137,8 +258,8 @@ public class WorldSystemsTest {
     @Test
     public void lycaeumPlacesBothQuestBooksOnlyOnce() throws IOException {
         var g = castle();
-        assertTrue(g.travel.to(WorldMap.DUNGEONS_2, 2454, 648, 0));
-        assertTrue(g.usecode.flag(1190));
+        assertTrue(g.travelTo(WorldMap.DUNGEONS_2, 2454, 648, 0));
+        assertTrue(g.usecode.flag(Usecode.BOOKS_ARE_RANDOMIZED));
         var books = new java.util.ArrayList<ObjectEntry>();
         for (int i = 1; i <= g.objectCount(); i++) {
             var o = g.object(i);
@@ -148,7 +269,7 @@ public class WorldSystemsTest {
         assertEquals(books.stream().filter(b -> b.quality == 6).count(), 1L);
         assertEquals(books.stream().filter(b -> b.quality == 29).count(), 1L);
         var initial = books.stream().map(b -> b.quality).toList();
-        assertTrue(g.travel.to(WorldMap.DUNGEONS_2, 2454, 648, 0));
+        assertTrue(g.travelTo(WorldMap.DUNGEONS_2, 2454, 648, 0));
         assertEquals(books.stream().map(b -> b.quality).toList(), initial);
     }
 
@@ -161,7 +282,7 @@ public class WorldSystemsTest {
         var resident = g.npcs.get(148);
         var home = resident.currentChunk;
         var start = g.avatar.currentChunk;
-        assertFalse(g.travel.to(WorldMap.DUNGEONS_2, 150, 87, 0));
+        assertFalse(g.travelTo(WorldMap.DUNGEONS_2, 150, 87, 0));
         assertEquals(g.worldMap, WorldMap.BRITANNIA);
         assertEquals(g.objectCount(), count);
         assertSame(g.avatar.currentChunk, start);

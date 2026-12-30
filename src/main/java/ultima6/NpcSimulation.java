@@ -6,7 +6,7 @@ import java.util.Random;
 import java.util.Set;
 import ultima6.GameData.ObjectEntry;
 import ultima6.NpcLoader.Npc;
-import ultima6.NpcSchedules.Entry;
+import ultima6.NpcLoader.ScheduleEntry;
 
 /**
  * U7 scheduling and formation rules applied to a single U6 map session.
@@ -31,7 +31,7 @@ final class NpcSimulation implements AutoCloseable {
 
     private static final class State {
 
-        final ActorMotion motion;
+        final Movement.Actor motion;
         final Npc actor;
         final Random random;
         final ArrayDeque<NpcPathfinder.PathStep> path = new ArrayDeque<>();
@@ -41,14 +41,14 @@ final class NpcSimulation implements AutoCloseable {
             pending = null;
             path.clear();
         }
-        Entry daily;
+        ScheduleEntry daily;
         int x, y, phase, retry, cooldown;
         boolean active, travel;
         ObjectEntry station;
 
         State(GameData game, Npc actor) {
             this.actor = actor;
-            motion = new ActorMotion(game, actor);
+            motion = new Movement.Actor(game, actor);
             random = new Random(0x7531L + actor.id);
         }
     }
@@ -96,7 +96,7 @@ final class NpcSimulation implements AutoCloseable {
             if (n.currentChunk == null || n.timetable.isEmpty() || game.members.contains(n) || n.hp <= 0) {
                 continue;
             }
-            Entry entry = NpcSchedules.at(n, minute);
+            ScheduleEntry entry = NpcLoader.scheduleAt(n, minute);
             if (entry == null || entry.x >= GameData.SIZE || entry.y >= GameData.SIZE) {
                 continue;
             }
@@ -533,7 +533,7 @@ final class NpcSimulation implements AutoCloseable {
         State s = states[actor.id];
         release(s);
         game.members.add(actor);
-        if (actor.id == 6) game.usecode.setFlag(1388);
+        if (actor.id == 6) game.usecode.setFlag(Usecode.SHERRY_IN_PARTY);
         actor.schedule = FOLLOW;
         actor.met = true;
         s.motion.stand();
@@ -546,7 +546,7 @@ final class NpcSimulation implements AutoCloseable {
         }
         State s = states[n.id];
         release(s);
-        if (n.id == 6) game.globalFlags[1388] = 0;
+        if (n.id == 6) game.usecode.clearFlag(Usecode.SHERRY_IN_PARTY);
         n.guarded = false;
         s.daily = null;
         s.x = n.x;

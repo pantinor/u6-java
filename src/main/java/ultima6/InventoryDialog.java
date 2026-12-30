@@ -952,6 +952,8 @@ final class InventoryDialog extends Dialog {
                 return "Open";
             case READ:
                 return "Read";
+            case RUNE:
+                return "Use";
             case UNLOCK:
                 return "Unlock";
             case EQUIP:

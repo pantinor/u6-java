@@ -3,6 +3,7 @@ package ultima6;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.util.Map;
+import ultima6.GameAssets.FlexArchive;
 import ultima6.GameData.*;
 
 final class GameDataLoader {
@@ -30,15 +31,14 @@ final class GameDataLoader {
         if (npcs.size() <= 148) {
             throw new IOException("Missing castle NPCs");
         }
-        NpcSchedules.read(initial(save, "schedule.dat"), npcs, map == WorldMap.BRITANNIA);
+        NpcLoader.readSchedules(initial(save, "schedule.dat"), npcs, map == WorldMap.BRITANNIA);
         ByteBuffer flags = initial(save, "flaginit");
-        if (flags.remaining() <= 1388) {
+        if (flags.remaining() <= Usecode.SHERRY_IN_PARTY) {
             throw new IOException("Truncated FLAGINIT");
         }
         byte[] globalFlags = new byte[flags.remaining()];
         flags.get(globalFlags);
-        GameData game = new GameData(art, npcs, map, globalFlags);
-        game.travel.initialize(save);
+        GameData game = new GameData(art, npcs, map, globalFlags, save);
         loadArea(game, save);
         NpcLoader.populate(game);
         game.simulation.start();

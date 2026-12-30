@@ -87,14 +87,14 @@ public class GameDataLoaderTest {
         assertNotSame(one.avatar.currentChunk, two.avatar.currentChunk);
         assertNotSame(one.avatar.equipped(Slot.BACKPACK), two.avatar.equipped(Slot.BACKPACK));
         one.avatar.hp = 1;
-        one.globalFlags[1003] = 1;
+        one.usecode.setFlag(Usecode.ASKED_NYSTUL_ABOUT_ORB);
         one.inventory.giveCastleKey();
         int count = one.objectCount();
         one.inventory.giveCastleKey();
         assertEquals(one.objectCount(), count);
         assertNull(two.inventory.find(two.avatar, 641, 28, 1));
         assertEquals(two.avatar.hp, 15);
-        assertEquals(two.globalFlags[1003], 0);
+        assertFalse(two.usecode.flag(Usecode.ASKED_NYSTUL_ABOUT_ORB));
         assertTrue(save.values().stream().allMatch(buffer -> buffer.position() == 0));
     }
 
@@ -171,7 +171,7 @@ public class GameDataLoaderTest {
         var actor = game.avatar;
         var old = actor.currentChunk;
         var bag = actor.equipped(Slot.BACKPACK);
-        assertTrue(new PlayerMovement(game).move(0, 1));
+        assertTrue(new Movement(game).move(0, 1));
         assertNotSame(actor.currentChunk, old);
         assertFalse(old.objects.contains(actor));
         assertTrue(actor.currentChunk.objects.contains(actor));

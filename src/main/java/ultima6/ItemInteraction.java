@@ -5,7 +5,7 @@ import ultima6.GameData.ObjectEntry;
 final class ItemInteraction {
 
     enum Action {
-        TAKE, SPELLBOOK, FOOD, TORCH, MAP, READ, UNLOCK, CONTAINER, EQUIP,
+        TAKE, SPELLBOOK, FOOD, TORCH, MAP, READ, RUNE, UNLOCK, CONTAINER, EQUIP,
         BED, WINCH, SWITCH, DOOR, SCRIPT, NONE
     }
 
@@ -39,6 +39,7 @@ final class ItemInteraction {
         if (loot) {
             return Action.TAKE;
         }
+        if (item.shapeIndex == Shapes.RUNE) return Action.RUNE;
         if (book(item)) {
             return Action.READ;
         }
@@ -120,6 +121,7 @@ final class ItemInteraction {
     }
 
     boolean actionable(ObjectEntry item) {
+        if (item.shapeIndex == Shapes.FORCEFIELD || item.shapeIndex == Shapes.MOONSTONE) return true;
         return game.inventory.container(item) || game.records.get(item.shapeIndex).isDoor()
                 || lever(item) || bed(item) || book(item) || game.inventory.movable(item);
     }

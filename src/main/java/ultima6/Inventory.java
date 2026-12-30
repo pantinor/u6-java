@@ -92,7 +92,17 @@ final class Inventory {
                 || game.records.get(item.shapeIndex).getShapeClass() == Shapes.ShapeClass.CONTAINER;
     }
 
+    ObjectEntry protectingField(ObjectEntry item) {
+        if (item.shapeIndex != Shapes.MOONSTONE || item.currentChunk == null) return null;
+        for (var field : item.currentChunk.objects) {
+            if (!field.hidden && field.shapeIndex == Shapes.FORCEFIELD
+                    && field.x == item.x && field.y == item.y && field.z == item.z + 1) return field;
+        }
+        return null;
+    }
+
     boolean movable(ObjectEntry item) {
+        if (protectingField(item) != null) return false;
         var info = game.records.get(item.shapeIndex);
         return !item.fixed && !item.hidden && !(item instanceof Npc) && item.egg == null
                 && !info.isNpc() && !info.isDoor() && info.weight > 0 && !Shapes.isSurface(item.shapeIndex);

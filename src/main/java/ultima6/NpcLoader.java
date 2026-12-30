@@ -22,7 +22,7 @@ final class NpcLoader {
         boolean met, guarded, autoAid;
         int food = 18;
         final java.util.BitSet scriptFlags = new java.util.BitSet();
-        final List<NpcSchedules.Entry> timetable = new ArrayList<>();
+        final List<ScheduleEntry> timetable = new ArrayList<>();
 
         Npc(int id, ByteBuffer data, int p, int extra) {
             super(data.getChar(p + 64), data.getChar(p + 2) >>> 10);
@@ -133,6 +133,71 @@ final class NpcLoader {
             npc.frameIndex = 16;
             int x = starts[i][0], y = starts[i][1];
             game.place(npc, x, y, game.collision.lift(x, y));
+        }
+    }
+
+    static final class ScheduleEntry {
+
+        final int x, y, lift, period, type, days;
+
+        ScheduleEntry(ByteBuffer data) {
+            x = data.getChar();
+            y = data.getChar();
+            lift = data.get() & 255;
+            period = data.get() & 255;
+            type = data.get() & 255;
+            days = data.get() & 255;
+        }
+    }
+
+    // A missing time slot inherits the last applicable entry, including yesterday.
+    static ScheduleEntry scheduleAt(Npc npc, int minutes) {
+        int period = Math.floorDiv(minutes, 180);
+        ScheduleEntry best = null;
+        int youngest = 56;
+        for (ScheduleEntry entry : npc.timetable) {
+            int age = Math.floorMod(period - entry.period, 8);
+            while (age < youngest) {
+                int day = Math.floorMod(Math.floorDiv(period - age, 8), 7);
+                if ((entry.days & (1 << day)) != 0) {
+                    best = entry;
+                    youngest = age;
+                    break;
+                }
+                age += 8;
+            }
+        }
+        return best;
+    }
+
+    static void readSchedules(ByteBuffer data, List<Npc> npcs, boolean castle) throws IOException {
+        if (data.remaining() < 12 || data.getInt() != -2 || data.getInt() != npcs.size() || data.getInt() != 0) {
+            throw new IOException("Unexpected Exult schedule header");
+        }
+        int count = npcs.size();
+        int start = 12 + 2 * (count - 1);
+        if (data.limit() < start || data.limit() != start + 8 * data.getChar(start - 2)) {
+            throw new IOException("Truncated Exult schedules");
+        }
+        data.position(start);
+        for (int id = 1; id < count; id++) {
+            int end = start + 8 * data.getChar(10 + 2 * id);
+            if (end < data.position() || end > data.limit()) {
+                throw new IOException("Invalid schedule for NPC " + id);
+            }
+            var npc = npcs.get(id);
+            while (data.position() < end) {
+                ScheduleEntry entry = new ScheduleEntry(data);
+                npc.timetable.add(entry);
+                // teleportCastle.uc resumes three schedules at 9 AM.
+                if (castle && (id == 148 || id == 139 || id == 35) && entry.period == 3) {
+                    npc.x = entry.x;
+                    npc.y = entry.y;
+                    npc.z = entry.lift;
+                    npc.schedule = entry.type;
+                    npc.frameIndex = entry.type == 16 ? 26 : 16;
+                }
+            }
         }
     }
 }

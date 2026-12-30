@@ -3,21 +3,21 @@ package ultima6;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 import ultima6.GameData.ObjectEntry;
+import static ultima6.Usecode.*;
 
 /** Evaluate entry edges after a successful player step, never on a render. */
 final class EggHatcher {
     private static final int NIGHT = 0x80, ONCE = 0x100, HATCHED = 0x200, RESET = 0x8000;
     private final GameData game;
     private final Set<ObjectEntry> spent = Collections.newSetFromMap(new IdentityHashMap<>());
-    private final WorldInteraction events;
     private String notice;
 
     EggHatcher(GameData game) {
         this.game = game;
-        events = new WorldInteraction(game);
     }
 
     String notice() {
@@ -58,7 +58,7 @@ final class EggHatcher {
             if (moved) {
                 if (!teleport(o)) continue;
             } else if (egg.type() == 5) {
-                String message = events.trigger(o);
+                String message = trigger(o);
                 if (message == null) continue;
                 if (!message.isEmpty()) notice = message;
             } else continue;
@@ -113,10 +113,95 @@ final class EggHatcher {
                     }
                 }
             }
-            return nearest != null && game.travel.to(destination, nearest.x, nearest.y, nearest.z);
+            return nearest != null && game.travelTo(destination, nearest.x, nearest.y, nearest.z);
         }
         int region = e.data1 >>> 8;
-        return game.travel.to(destination, region % 12 * 256 + (e.data2 & 255),
+        return game.travelTo(destination, region % 12 * 256 + (e.data2 & 255),
                 region / 12 * 256 + (e.data2 >>> 8), e.data3 & 255);
+    }
+
+    private static final int[] BARRIER_FLAGS = {SWITCH_CONTROL, SWITCH_BASEMENT, SWITCH_TOMBKINGS};
+    private static final String[] DUNGEONS = {
+        "the Dungeon of Deceit", "the Dungeon of Despise", "the Dungeon of Destard", "Hythloth",
+        "the Dungeon of Shame", "the Spider Cave", "the Swamp Cave", "the Cyclops Cave",
+        "the Dungeon of Wrong", "the Dungeon of Covetous", "Buccaneer's Cave", "Heroes Hole"
+    };
+
+    private List<ObjectEntry> nearby(ObjectEntry source, int shape, int radius) {
+        var items = new ArrayList<ObjectEntry>();
+        for (int cy = Math.max(0, source.y - radius) / 16; cy <= Math.min(GameData.SIZE - 1, source.y + radius) / 16; cy++) {
+            for (int cx = Math.max(0, source.x - radius) / 16; cx <= Math.min(GameData.SIZE - 1, source.x + radius) / 16; cx++) {
+                for (var item : game.chunkAt(cx * 16, cy * 16).objects) {
+                    if (item.hidden || item.shapeIndex != shape) continue;
+                    int distance = Math.max(Math.abs(item.x - source.x), Math.abs(item.y - source.y));
+                    if (distance <= radius) items.add(item);
+                }
+            }
+        }
+        return items;
+    }
+
+    private ObjectEntry nearest(ObjectEntry source, int shape, int radius) {
+        return nearby(source, shape, radius).stream().min(java.util.Comparator.comparingInt(
+                item -> Math.max(Math.abs(item.x - source.x), Math.abs(item.y - source.y)))).orElse(null);
+    }
+
+    // Return null for an unhandled event, so the trigger remains available.
+    private String trigger(ObjectEntry source) {
+        int function = source.egg.data2;
+        switch (function) {
+            case 3008:
+                if (source.quality == 12) {
+                    game.usecode.setFlag(FOUND_CONTROL);
+                    game.usecode.setFlag(FOUND_PASSION);
+                    game.usecode.setFlag(FOUND_DILIGENCE);
+                    game.usecode.setFlag(FOUND_SLAB);
+                    return "I don't think we're in Britannia anymore.";
+                }
+                if (!game.members.contains(game.npcs.get(3)) || source.quality >= DUNGEONS.length) return null;
+                return "Shamino says, \"This is " + DUNGEONS[source.quality] + ".\"";
+            case 3021:
+                if (game.usecode.flag(BOOKS_ARE_RANDOMIZED)) return null;
+                // The Lycaeum occupies nine chunks across. Select two distinct copies.
+                var books = nearby(source, 642, 72);
+                if (books.size() < 2) return null;
+                Collections.shuffle(books);
+                books.get(0).quality = 6;
+                books.get(1).quality = 29;
+                game.usecode.setFlag(BOOKS_ARE_RANDOMIZED);
+                return "";
+            case 3031: case 3033:
+                var lever = nearest(source, 787, 20);
+                if (lever == null || lever.frameIndex != 2) return null;
+                game.usecode.setFlag(function == 3031 ? SWITCH_WRONG : SWITCH_WRONG_2);
+                return "You hear a click.";
+            case 3030: case 3034:
+                if (!game.usecode.flag(function == 3030 ? SWITCH_WRONG : SWITCH_WRONG_2)) return null;
+                var wall = nearest(source, 828, 25);
+                if (wall == null) return null;
+                new ItemInteraction(game).change(wall, 845, wall.frameIndex);
+                return "A hidden passage opens.";
+            case 3037: case 3045:
+                int flag = function == 3037 ? SWITCH_CONTROL : SWITCH_TOMBKINGS;
+                if (game.usecode.flag(flag) || nearby(game.avatar, 788, 30).stream()
+                        .noneMatch(control -> control.frameIndex == 0)) return null;
+                game.usecode.setFlag(flag);
+                return "The mechanism clicks.";
+            case 3038:
+                boolean removed = false;
+                for (var barrier : nearby(source, 1146, 30)) {
+                    // Control, basement and Tomb of Kings use qualities 0, 1 and 2.
+                    if (barrier.quality >= BARRIER_FLAGS.length || !game.usecode.flag(BARRIER_FLAGS[barrier.quality])) continue;
+                    game.collision.remove(barrier);
+                    barrier.hidden = true;
+                    removed = true;
+                }
+                return removed ? "The barrier vanishes." : null;
+            case 3039:
+                game.usecode.setFlag(TOLD_ABOUT_CUBE);
+                return "";
+            default:
+                return null;
+        }
     }
 }
