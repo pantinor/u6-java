@@ -110,6 +110,12 @@ final class ShapeArchive {
         return face == null ? Frame.EMPTY : decode(face, 0);
     }
 
+    int frameCount(int shape) {
+        ByteBuffer data = shapes[shape];
+        if (data == null) return 0;
+        return data.getInt(0) == data.limit() ? (data.getInt(4) - 4) / 4 : data.limit() / 64;
+    }
+
     Frame frame(int shape, int index) {
         if (shape < 0 || shape >= shapes.length || shapes[shape] == null) {
             return Frame.EMPTY;

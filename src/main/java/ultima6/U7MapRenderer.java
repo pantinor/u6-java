@@ -11,6 +11,9 @@ final class U7MapRenderer {
     private final List<ObjectEntry> visible = new ArrayList<>();
     private final GameData game;
     private final ObjectRendering objects;
+    final WorldVisibility visibility;
+
+    boolean advance(float delta) { return objects.advance(delta); }
     private final int[] indices = new int[256];
     private final int[][] colors = new int[33][256];
     private final byte[] intensity = new byte[WIDTH * HEIGHT];
@@ -19,6 +22,7 @@ final class U7MapRenderer {
     U7MapRenderer(GameData game) {
         this.game = game;
         objects = new ObjectRendering(game);
+        visibility = new WorldVisibility(game);
         for (int i = 0; i < indices.length; i++) {
             indices[i] = i;
         }
@@ -27,7 +31,8 @@ final class U7MapRenderer {
     void render(int[] pixels, boolean roofs) {
         int x = game.avatar.x, y = game.avatar.y;
         lighting(game.simulation.gameMinutes());
-        Arrays.fill(pixels, shaded ? 0 : 0x000000ff);
+        Arrays.fill(pixels, 0);
+        visibility.update(roofs);
         visible.clear();
         int left = Math.max(0, x - WIDTH / 16 - 12), right = Math.min(SIZE - 1, x + WIDTH / 16 + 12);
         int top = Math.max(0, y - HEIGHT / 16 - 12), bottom = Math.min(SIZE - 1, y + HEIGHT / 16 + 12);
@@ -43,11 +48,13 @@ final class U7MapRenderer {
         for (int cy = top / 16; cy <= bottom / 16; cy++) {
             for (int cx = left / 16; cx <= right / 16; cx++) {
                 for (ObjectEntry s : game.chunkAt(cx * 16, cy * 16).objects) {
-                    if (!s.hidden && (roofs || s.z < 5)) {
+                    if (!s.hidden && s.z < visibility.getCutoffLift()) {
                         visible.add(s);
                         // A light outside the viewport can still illuminate its edge.
-                        if (shaded && game.records.get(s.shapeIndex).isLightSource()) {
-                            illuminate(s);
+                        if (shaded) {
+                            int intensity = ShapeInfo.getLightIntensity(s.shapeIndex, s.frameIndex);
+                            if (intensity > 0 || game.records.get(s.shapeIndex).isLightSource())
+                                illuminate(s, intensity);
                         }
                     }
                 }
@@ -55,14 +62,19 @@ final class U7MapRenderer {
         }
         objects.orderObjects(visible);
         for (ObjectEntry s : visible) {
-            draw(pixels, s.x, s.y, s.z, game.art.frame(s.shapeIndex, s.frameIndex));
+            var frame = objects.frameFor(s);
+            if (game.records.get(s.shapeIndex).isTranslucent()) {
+                translucent(pixels, objects.left(s.x, s.z, frame), objects.top(s.y, s.z, frame), frame, game.art.xforms);
+            } else {
+                draw(pixels, s.x, s.y, s.z, frame);
+            }
         }
         if (shaded) {
             for (var member : game.members) {
                 for (var item : member.contents) {
                     if (item.inventorySlot >= 0 && (item.shapeIndex == Shapes.LIT_TORCH
                             || game.records.get(item.shapeIndex).isLightSource())) {
-                        illuminate(member);
+                        illuminate(member, 0);
                     }
                 }
             }
@@ -70,12 +82,32 @@ final class U7MapRenderer {
                 pixels[i] = colors[intensity[i]][pixels[i]];
             }
         }
+        else {
+            int[] day = game.art.palettes[0].colors;
+            for (int i = 0; i < pixels.length; i++) pixels[i] = day[pixels[i]];
+        }
+        visibility.mask(pixels);
     }
 
-    private void illuminate(ObjectEntry source) {
+    static void translucent(int[] pixels, int x, int y, Frame frame, Xform[] transforms) {
+        for (int row = Math.max(0, -y); row < Math.min(frame.height, HEIGHT - y); row++) {
+            for (int col = Math.max(0, -x); col < Math.min(frame.width, WIDTH - x); col++) {
+                int src = row * frame.width + col;
+                if (frame.pixels[src] == 0) continue;
+                int dest = (y + row) * WIDTH + x + col;
+                int color = frame.indices[src] & 255;
+                int table = 254 - color;
+                if (color >= 238 && table >= 0 && table < transforms.length && transforms[table] != null) {
+                    pixels[dest] = transforms[table].outputIndices[pixels[dest]] & 255;
+                } else pixels[dest] = color;
+            }
+        }
+    }
+
+    private void illuminate(ObjectEntry source, int brightness) {
         int cx = WIDTH / 2 + (source.x - game.avatar.x) * 8 - source.z * 4;
         int cy = HEIGHT / 2 + (source.y - game.avatar.y) * 8 - source.z * 4 - 10;
-        int radius = 68;
+        int radius = 68 + brightness * 4;
         for (int y = Math.max(0, cy - radius); y <= Math.min(HEIGHT - 1, cy + radius); y++) {
             for (int x = Math.max(0, cx - radius); x <= Math.min(WIDTH - 1, cx + radius); x++) {
                 int dx = x - cx, dy = y - cy;
@@ -136,6 +168,7 @@ final class U7MapRenderer {
     }
 
     ObjectEntry pick(int px, int py) {
+        if (visibility.isMasked(px, py)) return null;
         for (int i = visible.size() - 1; i >= 0; i--) {
             ObjectEntry item = visible.get(i);
             var info = game.records.get(item.shapeIndex);
@@ -143,7 +176,7 @@ final class U7MapRenderer {
                     || info.isNotSelectable() && !info.isDoor() && !(item instanceof NpcLoader.Npc)) {
                 continue;
             }
-            Frame f = game.art.frame(item.shapeIndex, item.frameIndex);
+            Frame f = objects.frameFor(item);
             int x = px - objects.left(item.x, item.z, f);
             int y = py - objects.top(item.y, item.z, f);
             if (x >= 0 && y >= 0 && x < f.width && y < f.height && f.pixels[y * f.width + x] != 0) {
@@ -154,7 +187,7 @@ final class U7MapRenderer {
     }
 
     private void draw(int[] pixels, int tx, int ty, int z, Frame frame) {
-        frame.draw(pixels, WIDTH, objects.left(tx, z, frame), objects.top(ty, z, frame), shaded ? indices : null);
+        frame.draw(pixels, WIDTH, objects.left(tx, z, frame), objects.top(ty, z, frame), indices);
     }
 
 }

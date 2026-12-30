@@ -7,7 +7,7 @@ import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 import ultima6.GameData.ObjectEntry;
 
-/** Evaluate entry edges after a successful player step, never on a render or arrival. */
+/** Evaluate entry edges after a successful player step, never on a render. */
 final class EggHatcher {
     private static final int NIGHT = 0x80, ONCE = 0x100, HATCHED = 0x200, RESET = 0x8000;
     private final GameData game;
@@ -27,12 +27,23 @@ final class EggHatcher {
     }
 
     boolean moved(int oldX, int oldY, int oldZ) {
+        return evaluate(oldX, oldY, oldZ, false);
+    }
+
+    void arrived() {
+        // Activate area scripts on load without bouncing through a return portal.
+        evaluate(-100, -100, 0, true);
+    }
+
+    private boolean evaluate(int oldX, int oldY, int oldZ, boolean arrival) {
         var a = game.avatar;
         var matches = new ArrayList<ObjectEntry>();
         for (int cy = Math.max(0, a.y - 32) / 16; cy <= Math.min(GameData.SIZE - 1, a.y + 32) / 16; cy++) {
             for (int cx = Math.max(0, a.x - 32) / 16; cx <= Math.min(GameData.SIZE - 1, a.x + 32) / 16; cx++) {
                 for (var o : game.chunkAt(cx * 16, cy * 16).objects) {
-                    if (o.egg != null && !spent.contains(o) && triggered(o, oldX, oldY, oldZ)) matches.add(o);
+                    if (o.egg == null || spent.contains(o)) continue;
+                    if (arrival && (o.egg.type() != 5 || o.egg.criteria() != 0)) continue;
+                    if (triggered(o, oldX, oldY, oldZ)) matches.add(o);
                 }
             }
         }

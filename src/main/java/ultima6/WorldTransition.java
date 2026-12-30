@@ -39,7 +39,11 @@ final class WorldTransition {
     boolean to(WorldMap map, int x, int y, int z) {
         if (map == null || !NavigationMap.inside(x, y) || z < 0 || z >= 28) return false;
         WorldMap previous = game.worldMap;
-        if (map == previous) return game.land(x, y, z);
+        if (map == previous) {
+            if (!game.land(x, y, z)) return false;
+            game.eggs.arrived();
+            return true;
+        }
         int checkpoint = game.objectCount();
         boolean complete = false;
         leaveResidents();
@@ -57,9 +61,12 @@ final class WorldTransition {
             visited.put(map, area);
             complete = true;
             game.simulation.arrived();
+            game.eggs.arrived();
             return true;
         } catch (IOException invalid) {
-            throw new java.io.UncheckedIOException("Cannot load " + map.archive, invalid);
+            System.getLogger(WorldTransition.class.getName()).log(System.Logger.Level.WARNING,
+                    "Could not load " + map.archive, invalid);
+            return false;
         } finally {
             if (!complete) {
                 leaveResidents();

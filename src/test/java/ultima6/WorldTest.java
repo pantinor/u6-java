@@ -112,8 +112,8 @@ public class WorldTest {
             int[] before = new int[GameData.WIDTH * GameData.HEIGHT];
             int[] after = new int[before.length];
             world.renderer.render(before, false);
-            // Reference views with footprint and lift ordering.
-            assertEquals(Arrays.hashCode(before), house ? -1970381823 : -227600383);
+            // Reference views with automatic roof cutoffs and palette transforms.
+            assertEquals(Arrays.hashCode(before), house ? 679067649 : 950557697);
             assertEquals(world.avatar.x, house ? 891 : 935);
             assertEquals(world.avatar.y, house ? 153 : 1071);
             assertTrue(movement.move(1, 0));
@@ -214,4 +214,3 @@ public class WorldTest {
         while (session.choices().isEmpty()) assertTrue(session.advance());
     }
 }
-

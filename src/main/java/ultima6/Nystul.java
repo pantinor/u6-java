@@ -20,7 +20,7 @@ final class Nystul extends Usecode.Session {
         }
         boolean book = find(Inventory.BOOK_OF_PROPHECIES, -1, -1) != null;
         if (book) {
-            say("Certainly, milord. Perhaps thou canst make better sense of it than I. says Iolo.");
+            if (iolo) say("Certainly, milord. Perhaps thou canst make better sense of it than I. says Iolo.");
             say("Strange... This has a picture on its cover of a gargoyle standing with one foot on the chest of a slain human. This is interesting. It's written in a language I know not.");
             say("Take it to Mariah at the Lycaeum, the finest scribe on the great Council of Wizards.  She has studied many languages, and perhaps she can decipher this book for thee.");
         } else if (iolo) {

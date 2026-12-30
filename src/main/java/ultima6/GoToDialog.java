@@ -268,7 +268,8 @@ final class GoToDialog extends Dialog {
             int x = parseCoordinate(xField.getText(), "X", SIZE);
             int y = parseCoordinate(yField.getText(), "Y", SIZE);
             sextant.setText(sextantCoordinates(x, y));
-            map.target(x, y);
+            if (selected == null || selected.map == mapId) map.target(x, y);
+            else map.target(-1, -1);
         } catch (IllegalArgumentException invalid) {
             sextant.setText("");
             map.target(-1, -1);

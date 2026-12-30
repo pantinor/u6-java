@@ -93,7 +93,8 @@ final class GameData {
         if (x < 0 || y < 0 || x >= SIZE || y >= SIZE) {
             return false;
         }
-        List<Integer> landing = new ArrayList<>();
+        record Landing(int x, int y, int z) {}
+        List<Landing> landing = new ArrayList<>();
         for (int radius = 0; radius <= 8 && landing.size() < members.size(); radius++) {
             for (int dy = -radius; dy <= radius; dy++) {
                 for (int dx = -radius; dx <= radius; dx++) {
@@ -101,8 +102,9 @@ final class GameData {
                         continue;
                     }
                     int tx = x + dx, ty = y + dy;
-                    if (collision.landing(avatar, tx, ty, lift) >= 0) {
-                        landing.add(ty * SIZE + tx);
+                    int z = collision.landing(avatar, tx, ty, lift);
+                    if (z >= 0) {
+                        landing.add(new Landing(tx, ty, z));
                     }
                 }
             }
@@ -112,9 +114,9 @@ final class GameData {
         }
         simulation.beforeRelocation();
         for (int i = 0; i < members.size(); i++) {
-            int tx = landing.get(i) % SIZE, ty = landing.get(i) / SIZE;
+            var tile = landing.get(i);
             members.get(i).map = worldMap.id;
-            place(members.get(i), tx, ty, collision.landing(avatar, tx, ty, lift));
+            place(members.get(i), tile.x(), tile.y(), tile.z());
         }
         return true;
     }

@@ -200,7 +200,7 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
                     ? game.inventory.transfer(item, (ObjectEntry) dest, null)
                     : inside ? game.inventory.drop(item, tileX, tileY) : "Drop on a companion or nearby tile.";
             panel.notice(error);
-            dirty = error.isEmpty();
+            dirty |= error.isEmpty();
         } else if (item == dest) {
             approach(item);
         }
@@ -263,7 +263,7 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
     }
 
     private void update(float delta, boolean click) throws IOException {
-        dirty = false;
+        dirty = game.renderer.advance(delta);
         if (pressed(Keys.ESCAPE)) {
             held = null;
             dragging = false;

@@ -123,6 +123,21 @@ final class WorldCollision {
         return map;
     }
 
+    // Only the destination and the two diagonal clearance tiles matter on a live step.
+    // The worker snapshot above still needs every actor on the map.
+    private NavigationMap local(Npc actor, boolean doors, int x, int y, int nx, int ny) {
+        var map = new NavigationMap(chunks, doors, actor.z);
+        for (int cy = Math.min(y, ny) / 16; cy <= Math.max(y, ny) / 16; cy++) {
+            for (int cx = Math.min(x, nx) / 16; cx <= Math.max(x, nx) / 16; cx++) {
+                for (var item : game.chunkAt(cx * 16, cy * 16).objects) {
+                    if (item instanceof Npc n && n != actor && !n.hidden && n.map == game.worldMap.id
+                            && (actor != game.avatar || !game.members.contains(n))) map.occupy(n.x, n.y, n.z);
+                }
+            }
+        }
+        return map;
+    }
+
     int lift(int x, int y) { return lift(x, y, 0); }
 
     int lift(int x, int y, int from) {
@@ -136,7 +151,7 @@ final class WorldCollision {
     int landing(Npc actor, int x, int y, int from) {
         if (!inside(x, y)) return -1;
         terrain(x, y);
-        return navigation(actor, false, chunks).standing(x, y, from, false);
+        return local(actor, false, x, y, x, y).standing(x, y, from, false);
     }
 
     boolean passable(int x, int y) { return passable(game.avatar, x, y); }
@@ -148,7 +163,7 @@ final class WorldCollision {
         terrain(nx, ny);
         terrain(nx, y);
         terrain(x, ny);
-        return navigation(actor, doors, chunks).walkingLift(x, y, from, d);
+        return local(actor, doors, x, y, nx, ny).walkingLift(x, y, from, d);
     }
 
     boolean planStep(Npc actor, int x, int y, Direction d) {

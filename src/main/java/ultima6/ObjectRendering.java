@@ -12,6 +12,59 @@ import static ultima6.GameData.*;
 final class ObjectRendering {
 
     private final GameData game;
+    private record Phase(int tick, int frame) {}
+    private final java.util.Map<ObjectEntry, Phase> phases = new java.util.IdentityHashMap<>();
+    private double elapsed;
+    private int tick;
+
+    boolean advance(float delta) {
+        elapsed += delta;
+        int next = (int) (elapsed * 5);
+        if (next == tick) return false;
+        tick = next;
+        return true;
+    }
+
+    // Keep the stored frame intact for scripts, doors and inventory.
+    Frame frameFor(ObjectEntry item) {
+        int id = item.shapeIndex, frame = item.frameIndex;
+        var info = game.records.get(id);
+        var animation = ShapeInfo.getAnimation(id);
+        if (tick == 0 || item instanceof NpcLoader.Npc || info.isDoor()
+                || animation == null && !info.isAnimated()) return game.art.frame(id, frame);
+        int available = Math.min(32, game.art.frameCount(id));
+        int count = animation == null || animation.frameCount() < 1 ? available : animation.frameCount();
+        int base = (frame & 31) / Math.max(1, count) * count;
+        count = Math.min(count, available - base);
+        if (count < 2) return game.art.frame(id, frame);
+        int t = tick / (animation == null ? 1 : animation.frameDelay());
+        int start = (frame & 31) - base;
+        int phase = (start + t) % count;
+        if (animation != null) {
+            switch (animation.mode()) {
+                case NON_LOOPING -> phase = Math.min(count - 1, start + t);
+                case HOURLY -> phase = game.simulation.gameMinutes() / 60 % count;
+                case RANDOM -> phase = Math.floorMod(Integer.rotateLeft(item.objectId ^ t * 65537, 7), count);
+                case LOOP -> {
+                    int cycle = Math.min(count, animation.recycleFrames());
+                    if (animation.advancePercent() < 100) {
+                        Phase previous = phases.get(item);
+                        if (previous != null && previous.tick == t) {
+                            return game.art.frame(id, (frame & 32) | (base + previous.frame));
+                        }
+                        int last = previous == null ? start : previous.frame;
+                        int roll = Math.floorMod((item.objectId * 31 + t) * 1103515245, 100);
+                        phase = last == 0 && roll >= animation.advancePercent() ? 0 : (last + 1) % count;
+                        phases.put(item, new Phase(t, phase));
+                    } else if (cycle > 0 && start + t >= count) {
+                        phase = count - cycle + (start + t - count) % cycle;
+                    }
+                }
+                default -> { }
+            }
+        }
+        return game.art.frame(id, (frame & 32) | (base + phase));
+    }
 
     ObjectRendering(GameData game) {
         this.game = game;
@@ -28,7 +81,7 @@ final class ObjectRendering {
     void orderObjects(List<ObjectEntry> objects) {
         List<OrderingInfo> infos = new ArrayList<>();
         for (ObjectEntry object : objects) {
-            Frame frame = game.art.frame(object.shapeIndex, object.frameIndex);
+            Frame frame = frameFor(object);
             int x = left(object.x, object.z, frame), y = top(object.y, object.z, frame);
             if (x < WIDTH && x + frame.width > 0 && y < HEIGHT && y + frame.height > 0) {
                 infos.add(new OrderingInfo(object, frame, x, y));
