@@ -54,7 +54,7 @@ final class WorldInteraction {
                 new ItemInteraction(game).change(wall, 845, wall.frameIndex);
                 return "A hidden passage opens.";
             case 3037:
-                var control = nearest(source, 1143, 30);
+                var control = nearest(source, 788, 30);
                 if (control == null || control.frameIndex != 0) return null;
                 game.usecode.setFlag(1352);
                 return "The mechanism clicks.";

@@ -6,6 +6,7 @@ final class PlayerMovement {
 
     static final float STEP_SECONDS = .1f;
     private final GameData game;
+    boolean relocated;
     private final ArrayDeque<Direction> path = new ArrayDeque<>();
 
     PlayerMovement(GameData game) {
@@ -31,6 +32,7 @@ final class PlayerMovement {
     }
 
     boolean move(int dx, int dy) {
+        relocated = false;
         if (dx == 0 && dy == 0) {
             return false;
         }
@@ -42,8 +44,14 @@ final class PlayerMovement {
             stand();
             return false;
         }
-        int followX = game.avatar.x, followY = game.avatar.y;
+        int followX = game.avatar.x, followY = game.avatar.y, oldZ = game.avatar.z;
         game.place(game.avatar, nx, ny, lift);
+        if (game.eggs.moved(followX, followY, oldZ)) {
+            relocated = true;
+            cancel();
+            stand();
+            return true;
+        }
         game.simulation.follow(followX, followY);
         game.step = game.step == 1 ? 2 : 1;
         game.avatar.frameIndex = game.facing + game.step;

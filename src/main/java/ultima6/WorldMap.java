@@ -7,6 +7,11 @@ public enum WorldMap {
     DUNGEONS_2(2, "dungeons2.dat", "map02/"),
     GARGOYLE(3, "gargoyle.dat", "map03/");
 
+    static WorldMap fromId(int id) {
+        for (var map : values()) if (map.id == id) return map;
+        return null;
+    }
+
     final int id;
     final String archive;
     final String savePrefix;

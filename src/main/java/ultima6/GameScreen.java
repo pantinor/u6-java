@@ -139,11 +139,11 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
         if (!inside) {
             return panel.hit(mouse.x, mouse.y);
         }
-        for (int z = 4; z >= 0; z--) {
+        for (int z = game.avatar.z + 4; z >= Math.max(0, game.avatar.z - 4); z--) {
             tileX = game.avatar.x + Math.floorDiv(px - GameData.WIDTH / 2 + 4 + z * 4, 8);
             tileY = game.avatar.y + Math.floorDiv(py - GameData.HEIGHT / 2 + 4 + z * 4, 8);
             if (tileX >= 0 && tileY >= 0 && tileX < GameData.SIZE && tileY < GameData.SIZE
-                    && game.collision.lift(tileX, tileY) == z) {
+                    && game.collision.lift(tileX, tileY, game.avatar.z) == z) {
                 break;
             }
         }
@@ -326,6 +326,13 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
                 stop();
             }
             dirty = true;
+            if (movement.relocated) {
+                stop();
+                hovered = candidate = null;
+                panel.party(game, game.art);
+            }
+            String notice = game.eggs.notice();
+            if (notice != null) panel.notice(notice);
             delay = PlayerMovement.STEP_SECONDS * (d.dx != 0 && d.dy != 0 ? 1.414f : 1);
         } else {
             dirty |= game.step != 0;
@@ -408,7 +415,7 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
             stats.show(panel.stage, null);
             stats.fit(panel.stage);
         } else {
-            goTo = new GoToDialog(game, panel.skin, game.avatar.x, game.avatar.y, game::teleport, this::closed);
+            goTo = new GoToDialog(game, panel.skin, game.avatar.x, game.avatar.y, (map, x, y) -> game.travel.to(map, x, y, 0), this::closed);
             goTo.open(panel.stage);
         }
         captureInput();

@@ -60,7 +60,7 @@ final class GoToDialog extends Dialog {
     @FunctionalInterface
     interface Teleport {
 
-        boolean to(int x, int y);
+        boolean to(WorldMap world, int x, int y);
     }
 
     GoToDialog(GameData game, Skin skin, int x, int y, Teleport teleport, Runnable closed) {
@@ -178,7 +178,7 @@ final class GoToDialog extends Dialog {
         Table list = new Table();
         list.top().left();
         for (GoToDestination destination : GoToDestination.values()) {
-            if (destination.group != group || destination.map != mapId) {
+            if (destination.group != group) {
                 continue;
             }
             CheckBox button = radio(destination.label, destination.actorName(), style, choices);
@@ -320,7 +320,8 @@ final class GoToDialog extends Dialog {
             invalid(yField, invalid.getMessage());
             return;
         }
-        if (!teleport.to(x, y)) {
+        int target = selected != null && selected.x == x && selected.y == y ? selected.map : mapId;
+        if (!teleport.to(WorldMap.fromId(target), x, y)) {
             error.setText("No clear landing near those coordinates.");
             return;
         }
@@ -359,7 +360,7 @@ final class GoToDialog extends Dialog {
     }
 
     private enum GoToDestination {
-        // U6 Orb of the Moons destinations, grouped by active map.
+        // U6 Orb of the Moons destinations, with Exult map IDs.
         BRITAIN(Group.MOONGATE, "Britain", 1360, 1247, 0),
         TRINSIC(Group.MOONGATE, "Trinsic", 1135, 2447, 0),
         YEW(Group.MOONGATE, "Yew", 695, 425, 0),
@@ -377,7 +378,9 @@ final class GoToDialog extends Dialog {
         COMPASSION(Group.LANDMARK, "Compassion", 1554, 1141, 0),
         VALOR(Group.LANDMARK, "Valor", 432, 2911, 0),
         HONESTY(Group.LANDMARK, "Honesty", 2858, 826, 0),
-        HOUSE(Group.LANDMARK, "Avatar's house", 891, 153, 1);
+        HOUSE(Group.LANDMARK, "Avatar's house", 891, 153, 1),
+        CAVERNS(Group.LANDMARK, "Dungeons II", 150, 87, 2),
+        GARGOYLES(Group.LANDMARK, "Gargoyle world", 376, 408, 3);
 
         enum Group {
             MOONGATE, LANDMARK

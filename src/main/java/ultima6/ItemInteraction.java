@@ -138,7 +138,7 @@ final class ItemInteraction {
         if (!game.inventory.reachable(item)) {
             return "Out of reach.";
         }
-        if (item.shapeIndex == 1187) {
+        if (ShapeInfo.isLockedContainer(item.shapeIndex)) {
             return "The chest is magically locked.";
         }
         if (item.shapeIndex == 522) {
@@ -207,7 +207,7 @@ final class ItemInteraction {
         return (next & 1) == 1 ? "Door opened." : "Door closed.";
     }
 
-    private void change(ObjectEntry item, int shape, int frame) {
+    void change(ObjectEntry item, int shape, int frame) {
         if (item.currentChunk != null) {
             game.collision.remove(item);
         }
