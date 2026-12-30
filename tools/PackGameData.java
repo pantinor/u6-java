@@ -76,12 +76,40 @@ public final class PackGameData {
             List<byte[]> slots = new ArrayList<>();
             overlay(base.resolve(name.toUpperCase(Locale.ROOT)), slots);
             overlay(patch.resolve(name), slots);
+            if (name.equals("faces.vga")) slots = portraits(slots);
             write(output.resolve(name), flex(name, slots));
         }
         for (String name : List.of("palettes.flx", "xform.tbl"))
             Files.copy(base.resolve(name.toUpperCase(Locale.ROOT)), output.resolve(name));
         for (String name : List.of("shpdims.dat", "tfa.dat", "u7chunks", "wgtvol.dat"))
             Files.copy(patch.resolve(name), output.resolve(name));
+    }
+
+    // Party, conversation and altar speakers. UsecodeTest checks these against the live roster.
+    private static List<byte[]> portraits(List<byte[]> slots) throws IOException {
+        int[][] ranges = {{0, 1}, {3, 9}, {11, 56}, {58, 128}, {130, 131}, {133, 165},
+                {180, 193}, {197, 197}, {208, 208}, {220, 230}, {232, 242}, {245, 245},
+                {247, 255}, {287, 287}, {354, 355}};
+        List<byte[]> faces = new ArrayList<>();
+        for (int[] range : ranges) {
+            for (int id = range[0]; id <= range[1]; id++) {
+                while (faces.size() < id) faces.add(null);
+                byte[] shape = id < slots.size() ? slots.get(id) : null;
+                if (shape == null || shape.length < 8) throw new IOException("Missing portrait " + id);
+                ByteBuffer data = ByteBuffer.wrap(shape).order(ByteOrder.LITTLE_ENDIAN);
+                int start = data.getInt(4);
+                if (data.getInt(0) != shape.length || start < 8 || start > shape.length || start % 4 != 0)
+                    throw new IOException("Invalid portrait directory " + id);
+                // The UI displays frame zero. Preserve its RLE bytes and rebuild the frame directory.
+                int end = start == 8 ? shape.length : data.getInt(8);
+                if (end > shape.length || end - start < 10 || end < start)
+                    throw new IOException("Invalid portrait frame " + id);
+                int size = 8 + end - start;
+                faces.add(ByteBuffer.allocate(size).order(ByteOrder.LITTLE_ENDIAN)
+                        .putInt(size).putInt(8).put(shape, start, end - start).array());
+            }
+        }
+        return faces;
     }
 
     // A sparse patch inherits empty slots. Never compact the shape IDs.

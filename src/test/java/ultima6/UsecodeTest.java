@@ -199,15 +199,30 @@ public class UsecodeTest {
     @Test
     public void conversationCoverageAndRecruitment() throws IOException {
         try (var g = game()) {
+            var portraits = new java.util.BitSet();
+            for (var member : g.members) portraits.set(member.id);
+            for (var virtue : UsecodeItems.Virtue.values()) portraits.set(virtue.face);
+            portraits.set(163, 166); // Principle statues
+            portraits.set(247); // Singularity
             int count = 0;
             for (var n : g.npcs) {
                 var s = g.usecode.interact(n, 600);
                 if (s == null) continue;
+                portraits.set(s.speaker.id);
                 assertNotNull(s.text(), n.name);
                 assertTrue(s.choices().size() <= 9, n.name);
                 count++;
             }
             assertTrue(count >= 195, "NPCs with a greeting: " + count);
+            var faces = GameAssets.flex("faces.vga");
+            assertEquals(faces.count, portraits.length());
+            for (int id = 0; id < faces.count; id++) {
+                var shape = faces.member(id);
+                assertEquals(shape != null, portraits.get(id), "Portrait " + id);
+                if (shape == null) continue;
+                assertEquals(shape.getInt(4), 8, "Expected only frame zero for portrait " + id);
+                assertTrue(g.art.portrait(id).width > 0, "Cannot decode portrait " + id);
+            }
             var julia = g.npcs.get(8);
             g.place(julia, g.avatar.x + 1, g.avatar.y, g.avatar.z);
             var s = talk(g, 8);

@@ -28,7 +28,7 @@ public class WorldTest {
             assertEquals(present, expected[map.id]);
         }
         assertEquals(populatedSlots("shapes.vga"), 1216);
-        assertEquals(populatedSlots("faces.vga"), 357);
+        assertEquals(populatedSlots("faces.vga"), 212);
     }
 
     private static int populatedSlots(String name) throws IOException {
