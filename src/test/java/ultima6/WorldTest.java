@@ -10,18 +10,21 @@ public class WorldTest {
     @Test
     public void packagedDataIncludesAllMapsAndMergedArt() throws IOException {
         var files = GameAssets.initialFiles();
-        assertEquals(files.size(), 591);
+        assertEquals(files.size(), 13);
+        assertTrue(files.keySet().containsAll(java.util.List.of("npc.dat", "schedule.dat", "flaginit", "monsnpcs.dat")));
+        assertFalse(files.keySet().stream().anyMatch(name -> name.startsWith("u7ireg")
+                || name.startsWith("map") || name.equals("patch") || name.contains("/")));
         String[] maps = {"britannia.dat", "dungeons1.dat", "dungeons2.dat", "gargoyle.dat"};
         int[] expected = {144, 127, 144, 30};
         assertEquals(WorldMap.values().length, maps.length);
         for (WorldMap map : WorldMap.values()) {
             assertEquals(map.archive, maps[map.id]);
             var archive = GameAssets.flex(map.archive);
-            assertEquals(archive.count, 145);
+            assertEquals(archive.count, 289);
             assertEquals(archive.required(0).remaining(), 73728);
             int present = 0;
             for (int region = 0; region < 144; region++) {
-                assertTrue(files.containsKey(map.savePrefix + String.format("u7ireg%02x", region)));
+                assertTrue(archive.required(145 + region).hasRemaining(), map + " IREG " + region);
                 var fixed = archive.member(region + 1);
                 if (fixed == null) continue;
                 assertEquals(new FlexArchive(fixed).count, 256);

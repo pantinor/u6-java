@@ -38,19 +38,18 @@ final class GameDataLoader {
         }
         byte[] globalFlags = new byte[flags.remaining()];
         flags.get(globalFlags);
-        GameData game = new GameData(art, npcs, map, globalFlags, save);
-        loadArea(game, save);
+        GameData game = new GameData(art, npcs, map, globalFlags);
+        loadArea(game);
         NpcLoader.populate(game);
         game.simulation.start();
         return game;
     }
 
-    static void loadArea(GameData game, Map<String, ByteBuffer> save) throws IOException {
-        var map = game.worldMap;
+    static void loadArea(GameData game) throws IOException {
         GameDataLoader loader = new GameDataLoader(game, new IregReader(game.records));
-        FlexArchive archive = GameAssets.flex(map.archive);
+        FlexArchive archive = GameAssets.flex(game.worldMap.archive);
         loader.loadRegions(archive);
-        loader.loadObjects(archive, save, map.savePrefix);
+        loader.loadObjects(archive);
     }
 
     private static ByteBuffer initial(Map<String, ByteBuffer> save, String name) throws IOException {
@@ -62,14 +61,14 @@ final class GameDataLoader {
     }
 
     private void loadRegions(FlexArchive archive) throws IOException {
-        if (archive.count != 145) {
-            throw new IOException("Expected a map and 144 IFIX slots");
+        if (archive.count != WorldMap.ENTRY_COUNT) {
+            throw new IOException("Expected U7MAP, 144 IFIX and 144 IREG slots in " + game.worldMap.archive);
         }
         ByteBuffer map = archive.required(0);
         if (map.remaining() != 73728) {
             throw new IOException("Invalid U7MAP size");
         }
-        for (int id = 0; id < 144; id++) {
+        for (int id = 0; id < WorldMap.REGIONS; id++) {
             Region region = new Region(id);
             game.regions[id / 12][id % 12] = region;
             for (int i = 0; i < 256; i++) {
@@ -91,16 +90,16 @@ final class GameDataLoader {
         }
     }
 
-    private void loadObjects(FlexArchive archive, Map<String, ByteBuffer> save, String prefix) throws IOException {
-        for (int region = 0; region < 144; region++) {
-            String suffix = String.format("%02x", region);
-            ByteBuffer fixed = archive.member(region + 1);
+    private void loadObjects(FlexArchive archive) throws IOException {
+        for (int region = 0; region < WorldMap.REGIONS; region++) {
+            ByteBuffer fixed = archive.member(WorldMap.IFIX_START + region);
             if (fixed != null) {
                 readFixedObjects(region, new FlexArchive(fixed));
             } else if (game.worldMap == WorldMap.BRITANNIA) {
-                throw new IOException("Missing Britannia IFIX " + suffix);
+                throw new IOException("Missing Britannia IFIX " + Integer.toHexString(region));
             }
-            for (ObjectEntry item : reader.readRegion(initial(save, prefix + "u7ireg" + suffix))) {
+            ByteBuffer dynamic = archive.required(WorldMap.IREG_START + region);
+            for (ObjectEntry item : reader.readRegion(dynamic)) {
                 add(region, item);
             }
         }

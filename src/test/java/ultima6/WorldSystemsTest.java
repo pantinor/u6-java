@@ -274,20 +274,20 @@ public class WorldSystemsTest {
     }
 
     @Test
-    public void incompleteMapRestoresResidentsAndObjectRegistry() throws IOException {
-        var save = new java.util.HashMap<>(GameAssets.initialFiles());
-        assertNotNull(save.remove("map02/u7ireg02"));
-        var g = GameDataLoader.load(new ShapeArchive(), WorldMap.BRITANNIA, save);
+    public void failedLandingRestoresResidentsAndObjectRegistry() throws IOException {
+        var g = castle();
         int count = g.objectCount();
         var resident = g.npcs.get(148);
         var home = resident.currentChunk;
         var start = g.avatar.currentChunk;
-        assertFalse(g.travelTo(WorldMap.DUNGEONS_2, 150, 87, 0));
+        // Load the entire destination, then fail because there is no floor at lift 27.
+        assertFalse(g.travelTo(WorldMap.DUNGEONS_2, 150, 87, 27));
         assertEquals(g.worldMap, WorldMap.BRITANNIA);
         assertEquals(g.objectCount(), count);
         assertSame(g.avatar.currentChunk, start);
         assertSame(resident.currentChunk, home);
         assertEquals(java.util.Collections.frequency(home.objects, resident), 1);
+        assertTrue(g.travelTo(WorldMap.DUNGEONS_2, 150, 87, 0));
     }
 
     @Test

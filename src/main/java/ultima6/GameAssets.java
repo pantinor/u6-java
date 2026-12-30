@@ -39,13 +39,8 @@ final class GameAssets {
 
     static Map<String, ByteBuffer> initialFiles() throws IOException {
         Map<String, ByteBuffer> files = new HashMap<>();
-        readNamed(flex("initgame.dat"), "", files);
-        return files;
-    }
-
-    // Original U7-style 13-byte filenames. Map directories are nested FLEX
-    // archives so that no Exult path needs to be truncated.
-    private static void readNamed(FlexArchive archive, String prefix, Map<String, ByteBuffer> files) throws IOException {
+        FlexArchive archive = flex("initgame.dat");
+        // Global files keep their original 13-byte U7 filename headers.
         for (int i = 0; i < archive.count; i++) {
             ByteBuffer entry = archive.required(i);
             if (entry.remaining() < 13) {
@@ -61,12 +56,11 @@ final class GameAssets {
             if (name.isEmpty()) {
                 throw new IOException("Unnamed initgame entry " + i);
             }
-            if (prefix.isEmpty() && (name.matches("map[0-9]{2}") || name.equals("patch"))) {
-                readNamed(new FlexArchive(entry), name + "/", files);
-            } else if (files.put(prefix + name, entry.slice().order(ByteOrder.LITTLE_ENDIAN)) != null) {
-                throw new IOException("Duplicate initgame file " + prefix + name);
+            if (files.put(name, entry.slice().order(ByteOrder.LITTLE_ENDIAN)) != null) {
+                throw new IOException("Duplicate initgame file " + name);
             }
         }
+        return files;
     }
 
     /**

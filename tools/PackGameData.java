@@ -23,6 +23,19 @@ public final class PackGameData {
             throw new IllegalArgumentException("Usage: java tools/PackGameData.java PATCH OUTPUT [BASE_STATIC]");
         Path patch = Path.of(args[0]), output = Files.createDirectories(Path.of(args[1]));
         if (args.length == 3) packAssets(Path.of(args[2]), patch, output);
+        // The ZIP is authoritative. Loose patch/u7ireg68 and u7ireg82 are not initial regions.
+        Map<String, byte[]> initial = new LinkedHashMap<>();
+        try (ZipFile zip = new ZipFile(patch.resolve("initgame.dat").toFile())) {
+            var entries = zip.entries();
+            while (entries.hasMoreElements()) {
+                var entry = entries.nextElement();
+                if (entry.isDirectory()) continue;
+                try (var input = zip.getInputStream(entry)) {
+                    if (initial.put(entry.getName(), input.readAllBytes()) != null)
+                        throw new IOException("Duplicate save entry " + entry.getName());
+                }
+            }
+        }
         // Keep the original FLEX titles and Exult input paths for reproducible archives.
         var archives = Map.of("overworld", "britannia.dat", "map01", "dungeons1.dat",
                 "map02", "dungeons2.dat", "map03", "gargoyle.dat");
@@ -44,36 +57,22 @@ public final class PackGameData {
             }
             if (files.containsKey("u7ifix0") && !Arrays.equals(entries.get(1), Files.readAllBytes(files.get("u7ifix0"))))
                 throw new IOException("Conflicting region zero data");
+            // Slot 0 is U7MAP. Preserve all 144 IFIX slots, then append 144 raw IREG regions.
+            String prefix = name.equals("overworld") ? "" : name + "/";
+            for (int id = 0; id < REGIONS; id++) {
+                String key = prefix + String.format(Locale.ROOT, "u7ireg%02x", id);
+                byte[] data = initial.remove(key);
+                if (data == null || data.length == 0) throw new IOException("Missing or empty " + key);
+                entries.add(data);
+            }
             write(output.resolve(archives.get(name)), flex(name, entries));
-            System.out.println(archives.get(name) + " fixed regions: " + present);
+            System.out.println(archives.get(name) + " fixed regions: " + present + ", dynamic regions: " + REGIONS);
         }
 
-        Map<String, byte[]> root = new LinkedHashMap<>();
-        Map<String, Map<String, byte[]>> folders = new LinkedHashMap<>();
-        try (ZipFile zip = new ZipFile(patch.resolve("initgame.dat").toFile())) {
-            var entries = zip.entries();
-            while (entries.hasMoreElements()) {
-                var entry = entries.nextElement();
-                if (entry.isDirectory()) continue;
-                String[] parts = entry.getName().split("/", 2);
-                Map<String, byte[]> dest = parts.length == 1 ? root :
-                        folders.computeIfAbsent(parts[0], key -> new LinkedHashMap<>());
-                try (var input = zip.getInputStream(entry)) {
-                    if (dest.put(parts[parts.length - 1], input.readAllBytes()) != null)
-                        throw new IOException("Duplicate save entry " + entry.getName());
-                }
-            }
+        for (String key : initial.keySet()) {
+            if (key.contains("/") || key.startsWith("u7ireg")) throw new IOException("Unassigned map data " + key);
         }
-        // Separate patch fragments are not replacements for the initial save.
-        for (String file : List.of("u7ireg68", "u7ireg82")) {
-            if (Files.isRegularFile(patch.resolve(file)))
-                folders.computeIfAbsent("patch", key -> new LinkedHashMap<>()).put(file, Files.readAllBytes(patch.resolve(file)));
-        }
-        for (var folder : folders.entrySet()) {
-            if (root.put(folder.getKey(), named(folder.getKey(), folder.getValue())) != null)
-                throw new IOException("Conflicting folder " + folder.getKey());
-        }
-        write(output.resolve("initgame.dat"), named("initgame", root));
+        write(output.resolve("initgame.dat"), named("initgame", initial));
     }
 
     private static void packAssets(Path base, Path patch, Path output) throws IOException {

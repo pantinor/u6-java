@@ -40,14 +40,12 @@ final class GameData {
     // Each visited map retains its own mutable objects and collision cache.
     private record Area(Region[][] regions, WorldCollision collision) {}
     private final Map<WorldMap, Area> visited = new EnumMap<>(WorldMap.class);
-    private final Map<String, ByteBuffer> initialFiles;
 
-    GameData(ShapeArchive art, List<Npc> npcs, WorldMap worldMap, byte[] flags, Map<String, ByteBuffer> save) {
+    GameData(ShapeArchive art, List<Npc> npcs, WorldMap worldMap, byte[] flags) {
         this.art = art;
         this.records = art.records;
         this.npcs = npcs;
         this.worldMap = worldMap;
-        initialFiles = Map.copyOf(save);
         visited.put(worldMap, new Area(regions, collision));
         this.avatar = npcs.get(0);
         startMinute = worldMap == WorldMap.DUNGEONS_1 ? 17 * 60 : 9 * 60;
@@ -123,7 +121,7 @@ final class GameData {
             if (area == null) {
                 area = new Area(new Region[REGIONS_PER_AXIS][REGIONS_PER_AXIS], new WorldCollision(this));
                 select(map, area);
-                GameDataLoader.loadArea(this, initialFiles);
+                GameDataLoader.loadArea(this);
             } else {
                 select(map, area);
             }
