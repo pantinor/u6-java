@@ -138,7 +138,7 @@ final class ItemInteraction {
         return 60;
     }
 
-    boolean lever(ObjectEntry item) {
+    static boolean lever(ObjectEntry item) {
         return item.shapeIndex == 787 || item.shapeIndex == 788 || item.shapeIndex == 1143;
     }
 

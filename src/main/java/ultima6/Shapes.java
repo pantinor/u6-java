@@ -23,6 +23,19 @@ final class Shapes {
         return id == PATH || id == TRAP || id == EGG || id == BARGE;
     }
 
+    // Used for draw ordering across elevations, independently of walkability.
+    static boolean isOccluder(int id) {
+        return switch (id) {
+            case 151, 152, 156, 164, 165, 166, 167, 170, 171, 172, 173, 174, 175, 176,
+                    180, 182, 183, 205, 206, 218, 219, 220, 221, 253, 254, 266, 273, 308,
+                    324, 344, 345, 346, 348, 349, 350, 351, 355, 357, 358, 359, 362, 365,
+                    366, 367, 368, 369, 370, 371, 374, 425, 441, 497, 693, 793, 829, 869,
+                    871, 879, 891, 899, 904, 908, 909, 910, 956, 962, 963, 966, 969, 983,
+                    FLOOR, FLOOR_ALT, 1165, 1170, 1246 -> true;
+            default -> false;
+        };
+    }
+
     static boolean isSurface(int id) {
         return switch (id) {
             case FLOOR, FLOOR_ALT, CARPET, STEP, HIGH_STEP, 189, 193, 212, 213, 214, 215, 367, 368, 369, 370, 385, 386, 387, 428, 429, 430, 441, 829, 870, 973, 974, 1170 ->

@@ -15,7 +15,11 @@ final class NpcSimulation implements AutoCloseable {
 
     static final int ACTIVE_RADIUS = 40, INACTIVE_RADIUS = 48;
     static final double STEP_SECONDS = .2, GAME_MINUTE_SECONDS = 5;
-    static final int STAND = 10, LOITER = 11, SLEEP = 14, WAIT = 15, SIT = 16, FOLLOW = 31;
+    static final int IN_COMBAT = 0, PACE_HORIZONTAL = 1, PACE_VERTICAL = 2, TALK = 3, DANCE = 4,
+            EAT = 5, FARM = 6, TEND_SHOP = 7, MINE = 8, HOUND = 9, STAND = 10, LOITER = 11,
+            WANDER = 12, BLACKSMITH = 13, SLEEP = 14, WAIT = 15, SIT = 16, GRAZE = 17,
+            BAKE = 18, SEW = 19, SHY = 20, LAB = 21, THIEF = 22, WAITER = 23, SPECIAL = 24,
+            TAG = 25, EAT_AT_INN = 26, PREACH = 28, PATROL = 29, DESK_WORK = 30, FOLLOW = 31;
     private static final int[][] FORMATION = {
         {-2, 2}, {2, 2}, {-4, 4}, {0, 4}, {4, 4}, {-2, 6}, {2, 6}
     };
@@ -278,22 +282,22 @@ final class NpcSimulation implements AutoCloseable {
         switch (type) {
             case WAIT:
             case STAND:
-            case 0:
-            case 24:
+            case IN_COMBAT:
+            case SPECIAL:
                 return s.motion.stand();
-            case 1:
-            case 2:
+            case PACE_HORIZONTAL:
+            case PACE_VERTICAL:
                 int offset = phase % 2 == 0 ? 4 : -4;
-                return walk(s, s.x + (type == 1 ? offset : 0), s.y + (type == 2 ? offset : 0), 0);
-            case 3:
-            case 9:
+                return walk(s, s.x + (type == PACE_HORIZONTAL ? offset : 0), s.y + (type == PACE_VERTICAL ? offset : 0), 0);
+            case TALK:
+            case HOUND:
                 return walk(s, game.avatar.x, game.avatar.y, 3);
-            case 4:
+            case DANCE:
                 return s.motion.pose(Direction.values()[phase % 8].standingFrame(), 15);
             case SLEEP:
             case SIT:
-            case 26:
-            case 30:
+            case EAT_AT_INN:
+            case DESK_WORK:
                 return settle(s);
             default:
                 int pose = workPose(type, phase);
@@ -311,7 +315,7 @@ final class NpcSimulation implements AutoCloseable {
                     }
                     return s.motion.pose(facing, phase % 3 == 2 ? 0 : pose);
                 }
-                int range = type == 29 ? 8 : 4;
+                int range = type == PATROL ? 8 : 4;
                 int x = s.x + s.random.nextInt(2 * range + 1) - range;
                 int y = s.y + s.random.nextInt(2 * range + 1) - range;
                 if (game.collision.passable(n, x, y)) {
@@ -570,7 +574,7 @@ final class NpcSimulation implements AutoCloseable {
             if (row[1] == 0 && row[2] == 0) {
                 npc.timetable.clear();
             }
-            npc.timetable.add(new ScheduleEntry(1 << row[1], row[2], row[3], row[4], row[5]));
+            npc.timetable.add(new ScheduleEntry(1 << row[1], row[2], row[3], row[4], row[5], 0));
         }
         game.usecode.setFlag(Usecode.GYPSY_TIMER_STARTED);
         schedules(false);
@@ -596,17 +600,17 @@ final class NpcSimulation implements AutoCloseable {
 
     private static int workPose(int type, int phase) {
         switch (type) {
-            case 5:
+            case EAT:
                 return 3;
-            case 6:
+            case FARM:
                 return 12;
-            case 28:
+            case PREACH:
                 return 14;
-            case 8:
-            case 13:
-            case 18:
-            case 19:
-            case 21:
+            case MINE:
+            case BLACKSMITH:
+            case BAKE:
+            case SEW:
+            case LAB:
                 return phase % 2 == 0 ? 4 : 6;
             default:
                 return -1;
@@ -615,15 +619,15 @@ final class NpcSimulation implements AutoCloseable {
 
     private static boolean workstation(int type, int shape) {
         switch (type) {
-            case 13:
+            case BLACKSMITH:
                 return shape == 991 || shape == 739 || shape == 431; // anvil, firepit, bellows
-            case 18:
+            case BAKE:
                 return shape == 664 || shape == 831; // stove, oven
-            case 19:
+            case SEW:
                 return shape == 651 || shape == 261; // spinning wheel, loom
-            case 21:
+            case LAB:
                 return shape == 995; // cauldron
-            case 28:
+            case PREACH:
                 return shape == 697; // podium
             default:
                 return false;
@@ -638,7 +642,7 @@ final class NpcSimulation implements AutoCloseable {
                 for (ObjectEntry item : game.chunkAt(cx * 16, cy * 16).objects) {
                     int shape = item.shapeIndex, type = s.actor.schedule;
                     boolean matches = type == SLEEP ? shape == 696 || shape == 1011 || shape == 363 || shape == 312
-                            : type == SIT || type == 26 || type == 30 ? shape == 873 || shape == 292
+                            : type == SIT || type == EAT_AT_INN || type == DESK_WORK ? shape == 873 || shape == 292
                                     : workstation(type, shape);
                     if (!matches || item.hidden || furniture.contains(item) || Math.abs(item.z - s.actor.z) > 4) {
                         continue;
@@ -678,7 +682,7 @@ final class NpcSimulation implements AutoCloseable {
                     : Direction.direction(SEAT_DX[dir], SEAT_DY[dir]).standingFrame();
         }
         n.scriptFlags.set(1, sleep);
-        int pose = sleep ? 13 : n.schedule == 26 && s.phase % 3 == 0 ? 3 : 10;
+        int pose = sleep ? 13 : n.schedule == EAT_AT_INN && s.phase % 3 == 0 ? 3 : 10;
         return s.motion.pose(facing, pose);
     }
 

@@ -135,13 +135,80 @@ public class InteractionTest {
     }
 
     @Test
+    public void castleTableBreadCanBeTakenFromFiveTilesAway() throws IOException {
+        var g = castle();
+        var bread = g.chunkAt(961, 1068).objects.stream()
+                .filter(o -> o.x == 961 && o.y == 1068 && o.shapeIndex == Shapes.FOOD)
+                .findFirst().orElseThrow();
+        assertEquals(bread.z, 2);
+        g.place(g.avatar, 956, 1068, 0);
+        assertEquals(g.inventory.grabError(bread), "Out of reach.");
+        g.place(g.avatar, 966, 1068, 0);
+        assertEquals(g.inventory.transfer(bread, g.avatar, null), "");
+        assertSame(bread.owner, g.avatar);
+        assertNull(bread.currentChunk);
+    }
+
+    @Test
+    public void grabAcrossFurnitureAndRespectRangeAndWeight() throws IOException {
+        var g = castle();
+        int x = g.avatar.x, y = g.avatar.y;
+        for (int shape : new int[]{847, 1131}) {
+            var table = g.usecode.create(shape, 0, x + 4, y, 0);
+            var food = g.usecode.create(Shapes.FOOD, 0, x + 4, y, 2);
+            assertFalse(g.collision.passable(x + 3, y));
+            assertEquals(g.inventory.grabError(table), "That cannot be moved.");
+            assertEquals(g.inventory.transfer(food, g.avatar, null), "");
+            assertSame(food.owner, g.avatar);
+            g.usecode.remove(table);
+        }
+        var item = g.usecode.create(Shapes.FOOD, 0, x + 5, y, 5);
+        assertNull(g.inventory.grabError(item));
+        g.place(item, x + 5, y, 6);
+        assertEquals(g.inventory.grabError(item), "Out of reach.");
+        g.place(item, x + 6, y, 0);
+        assertEquals(g.inventory.grabError(item), "Out of reach.");
+        g.place(item, x + 5, y, 0);
+        item.quantity = g.inventory.capacity(g.avatar) + 1;
+        assertEquals(g.inventory.transfer(item, g.avatar, null), "Too heavy to lift.");
+        assertNull(item.owner);
+        item.quantity = 1;
+        assertEquals(g.inventory.transfer(item, g.avatar, null), "");
+        assertEquals(g.inventory.drop(item, x + 6, y), "Out of reach.");
+        assertEquals(g.inventory.drop(item, x + 5, y), "");
+    }
+
+    @Test
+    public void wallsBlockGrabsAndDropsButNotMountedControls() throws IOException {
+        var g = castle();
+        int x = g.avatar.x, y = g.avatar.y;
+        var food = g.usecode.create(Shapes.FOOD, 0, x + 4, y, 0);
+        var wall = g.usecode.create(357, 0, x + 2, y, 0);
+        var lever = g.usecode.create(1143, 2, wall.x, wall.y, 2);
+        assertTrue(g.inventory.reachable(lever));
+        assertFalse(g.inventory.reachable(food));
+        var orb = g.inventory.find(g.avatar, Inventory.ORB, -1, -1);
+        assertEquals(g.inventory.drop(orb, x + 3, y), "Out of reach.");
+        assertTrue(g.inventory.carried(orb));
+        g.usecode.remove(wall);
+        g.usecode.create(873, 0, x + 2, y, 0);
+        assertTrue(g.inventory.reachable(food));
+        g.place(food, x + 2, y + 2, 0);
+        g.usecode.create(357, 0, x + 1, y, 0);
+        assertTrue(g.inventory.reachable(food));
+        g.usecode.create(357, 0, x, y + 1, 0);
+        assertFalse(g.inventory.reachable(food));
+    }
+
+    @Test
     public void blockedReachAndRest() throws IOException {
         GameData g = castle();
         var actions = new ItemInteraction(g);
         var door = place(g, 270, 0);
         var bed = new ObjectEntry(696, 0);
         g.register(bed);
-        g.place(bed, g.avatar.x, g.avatar.y - 2, 0);
+        // The castle steps occupy lift zero at this tile.
+        g.place(bed, g.avatar.x, g.avatar.y - 2, 1);
         g.avatar.hp = 5;
         assertEquals(actions.rest(bed), 0);
         assertEquals(actions.toggle(door), "Door opened.");

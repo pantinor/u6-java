@@ -272,10 +272,6 @@ final class InventoryDialog extends Dialog {
         return skin.newDrawable("white", new Color(rgba));
     }
 
-    private String memberName(ObjectEntry member) {
-        return member == party.get(0) ? "Avatar" : ItemNames.name(member);
-    }
-
     private void buildRoster() {
         roster.top().pad(12);
         roster.setBackground(skin.newDrawable("white", new Color(0x303236ff)));
@@ -289,7 +285,7 @@ final class InventoryDialog extends Dialog {
             row.pad(6);
             row.add(icon(member)).size(36).padRight(6);
             Table info = new Table();
-            Label name = new Label((memberRows.size() + 1) + "  " + memberName(member), skin, "section");
+            Label name = new Label((memberRows.size() + 1) + "  " + ItemNames.name(member), skin, "section");
             name.setEllipsis(true);
             Label gold = new Label("", skin, "default-14");
             gold.setColor(new Color(0xffd679ff));
@@ -441,7 +437,7 @@ final class InventoryDialog extends Dialog {
             return;
         }
         int moved = inventory.poolGold(party);
-        status.setText(moved + " gold transferred to " + memberName(inventory.holder) + ".");
+        status.setText(moved + " gold transferred to " + ItemNames.name(inventory.holder) + ".");
         refresh();
     }
 
@@ -470,7 +466,7 @@ final class InventoryDialog extends Dialog {
             memberRows.get(member).setBackground(member == inventory.holder ? selectionTint : null);
         }
         partyTotal.setText("Party gold   " + total);
-        memberTitle.setText(memberName(inventory.holder));
+        memberTitle.setText(ItemNames.name(inventory.holder));
     }
 
     private TextButton button(String text, String name, Runnable action) {
@@ -711,6 +707,13 @@ final class InventoryDialog extends Dialog {
                 clicks.reset();
                 hover.setVisible(false);
                 selected = item;
+                String error = inventory.grabError(item);
+                if (error != null) {
+                    status.setText(error);
+                    updateSelectionTint();
+                    showDetails();
+                    return;
+                }
                 dragged = item;
                 updateSelectionTint();
                 showDetails();
@@ -857,7 +860,7 @@ final class InventoryDialog extends Dialog {
             status.setText(error);
         } else if (memberRows.containsKey(target)) {
             int load = inventory.weight(target) + (Inventory.root(dragged) == target ? 0 : inventory.weight(dragged));
-            status.setText(String.format(Locale.ROOT, "%s   %.1f / %.0f st", memberName(target), load / 10f, inventory.capacity(target) / 10f));
+            status.setText(String.format(Locale.ROOT, "%s   %.1f / %.0f st", ItemNames.name(target), load / 10f, inventory.capacity(target) / 10f));
         }
     }
 
@@ -975,7 +978,7 @@ final class InventoryDialog extends Dialog {
             return ItemNames.name(openContainer);
         }
         Inventory source = ownerOf(item);
-        String owner = memberName(source.holder);
+        String owner = ItemNames.name(source.holder);
         if (source.readied(item)) {
             return owner + "  /  " + Slot.of(item.inventorySlot);
         }

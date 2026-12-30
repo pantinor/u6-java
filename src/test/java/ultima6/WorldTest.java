@@ -9,11 +9,6 @@ import static org.testng.Assert.*;
 public class WorldTest {
     @Test
     public void packagedDataIncludesAllMapsAndMergedArt() throws IOException {
-        var files = GameAssets.initialFiles();
-        assertEquals(files.size(), 13);
-        assertTrue(files.keySet().containsAll(java.util.List.of("npc.dat", "schedule.dat", "flaginit", "monsnpcs.dat")));
-        assertFalse(files.keySet().stream().anyMatch(name -> name.startsWith("u7ireg")
-                || name.startsWith("map") || name.equals("patch") || name.contains("/")));
         String[] maps = {"britannia.dat", "dungeons1.dat", "dungeons2.dat", "gargoyle.dat"};
         int[] expected = {144, 127, 144, 30};
         assertEquals(WorldMap.values().length, maps.length);

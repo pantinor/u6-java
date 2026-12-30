@@ -88,8 +88,7 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
             panel.notice("Could not load the requested game resources.");
         }
         panel.setMinute(minute());
-        app.begin();
-        panel.draw(app.batch, app.texture);
+        app.drawWorld();
         if (inside && hovered != null && !dragging && !modal() && session == null && targetingItem == null) {
             panel.hover(app.batch, ItemNames.name(hovered), mouse.x, mouse.y);
         }
@@ -191,7 +190,8 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
         if (!inside) {
             return panel.hit(mouse.x, mouse.y);
         }
-        for (int z = game.avatar.z + 4; z >= Math.max(0, game.avatar.z - 4); z--) {
+        int lowest = Math.max(0, game.avatar.z - WorldCollision.GRAB_RANGE);
+        for (int z = game.avatar.z + WorldCollision.GRAB_RANGE; z >= lowest; z--) {
             tileX = game.avatar.x + Math.floorDiv(px - GameData.WIDTH / 2 + 4 + z * 4, 8);
             tileY = game.avatar.y + Math.floorDiv(py - GameData.HEIGHT / 2 + 4 + z * 4, 8);
             if (tileX >= 0 && tileY >= 0 && tileX < GameData.SIZE && tileY < GameData.SIZE
@@ -236,7 +236,7 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
         } else if (actions.book(item)) {
             read(item);
             return;
-        } else if (actions.lever(item) || game.records.get(item.shapeIndex).isDoor()) {
+        } else if (ItemInteraction.lever(item) || game.records.get(item.shapeIndex).isDoor()) {
             message = actions.toggle(item);
         } else if (actions.bed(item)) {
             actions.rest(item);
@@ -267,7 +267,6 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
                     ? game.inventory.transfer(item, (ObjectEntry) dest, null)
                     : inside ? game.inventory.drop(item, tileX, tileY) : "Drop on a companion or nearby tile.";
             panel.notice(error);
-            dirty |= error.isEmpty();
         } else if (item == dest) {
             panel.notice(ItemNames.name(item));
         }
@@ -331,16 +330,19 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
                 if (actions.actionable(item)) {
                     approach(item);
                 } else {
-                    panel.notice(actions.examine(item));
+                    panel.notice(actions.examine(item) + "   That cannot be moved.");
                 }
-            } else if (game.inventory.movable(item) && game.inventory.reachable(item)) {
+            } else {
+                String error = game.inventory.grabError(item);
+                if (error != null) {
+                    panel.notice(ItemNames.name(item) + "   " + error);
+                    return;
+                }
                 held = item;
                 start.set(mouse);
                 if (!Gdx.input.isButtonPressed(Buttons.LEFT)) {
                     release(hit);
                 }
-            } else {
-                panel.notice(ItemNames.name(item));
             }
         } else if (inside) {
             if (!movement.walkTo(tileX, tileY, 0)) {
@@ -571,7 +573,6 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
     @Override
     public void hide() {
         closeDialog();
-        game.simulation.close();
     }
 
     private void read(ObjectEntry item) {
@@ -685,7 +686,11 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
 
     @Override
     public String dropNear(Inventory source, ObjectEntry item) {
-        for (int radius = 1; radius <= 2; radius++) {
+        String error = source.grabError(item);
+        if (error != null) {
+            return error;
+        }
+        for (int radius = 1; radius <= WorldCollision.GRAB_RANGE; radius++) {
             for (Direction d : Direction.values()) {
                 if (source.drop(item, game.avatar.x + d.dx * radius, game.avatar.y + d.dy * radius).isEmpty()) {
                     app.upload(game, roofs);

@@ -16,23 +16,22 @@ import java.util.zip.ZipFile;
 /** Run with Java 13+ against an unpacked Exult patch folder and an empty output directory. */
 public final class PackGameData {
     private static final int REGIONS = 144;
-    private static final int NAME_BYTES = 13;
 
     public static void main(String[] args) throws IOException {
         if (args.length < 2 || args.length > 3)
             throw new IllegalArgumentException("Usage: java tools/PackGameData.java PATCH OUTPUT [BASE_STATIC]");
         Path patch = Path.of(args[0]), output = Files.createDirectories(Path.of(args[1]));
         if (args.length == 3) packAssets(Path.of(args[2]), patch, output);
-        // The ZIP is authoritative. Loose patch/u7ireg68 and u7ireg82 are not initial regions.
-        Map<String, byte[]> initial = new LinkedHashMap<>();
+        // Only extract IREG regions from the original mod ZIP. NPCs, schedules and flags live in Java.
+        Map<String, byte[]> regions = new LinkedHashMap<>();
         try (ZipFile zip = new ZipFile(patch.resolve("initgame.dat").toFile())) {
             var entries = zip.entries();
             while (entries.hasMoreElements()) {
                 var entry = entries.nextElement();
-                if (entry.isDirectory()) continue;
+                if (entry.isDirectory() || !entry.getName().matches("(?:map[0-9a-f]{2}/)?u7ireg[0-9a-f]{2}")) continue;
                 try (var input = zip.getInputStream(entry)) {
-                    if (initial.put(entry.getName(), input.readAllBytes()) != null)
-                        throw new IOException("Duplicate save entry " + entry.getName());
+                    if (regions.put(entry.getName(), input.readAllBytes()) != null)
+                        throw new IOException("Duplicate map region " + entry.getName());
                 }
             }
         }
@@ -61,7 +60,7 @@ public final class PackGameData {
             String prefix = name.equals("overworld") ? "" : name + "/";
             for (int id = 0; id < REGIONS; id++) {
                 String key = prefix + String.format(Locale.ROOT, "u7ireg%02x", id);
-                byte[] data = initial.remove(key);
+                byte[] data = regions.remove(key);
                 if (data == null || data.length == 0) throw new IOException("Missing or empty " + key);
                 entries.add(data);
             }
@@ -69,10 +68,7 @@ public final class PackGameData {
             System.out.println(archives.get(name) + " fixed regions: " + present + ", dynamic regions: " + REGIONS);
         }
 
-        for (String key : initial.keySet()) {
-            if (key.contains("/") || key.startsWith("u7ireg")) throw new IOException("Unassigned map data " + key);
-        }
-        write(output.resolve("initgame.dat"), named("initgame", initial));
+        if (!regions.isEmpty()) throw new IOException("Unassigned map regions " + regions.keySet());
     }
 
     private static void packAssets(Path base, Path patch, Path output) throws IOException {
@@ -82,13 +78,9 @@ public final class PackGameData {
             overlay(patch.resolve(name), slots);
             write(output.resolve(name), flex(name, slots));
         }
-        mergeTable(base, patch, output, "ready.dat", 9);
-        mergeTable(base, patch, output, "armor.dat", 10);
-        mergeTable(base, patch, output, "weapons.dat", 21);
-        mergeTable(base, patch, output, "monsters.dat", 25);
-        for (String name : List.of("ammo.dat", "palettes.flx", "xform.tbl"))
+        for (String name : List.of("palettes.flx", "xform.tbl"))
             Files.copy(base.resolve(name.toUpperCase(Locale.ROOT)), output.resolve(name));
-        for (String name : List.of("equip.dat", "occlude.dat", "shpdims.dat", "tfa.dat", "u7chunks", "wgtvol.dat"))
+        for (String name : List.of("shpdims.dat", "tfa.dat", "u7chunks", "wgtvol.dat"))
             Files.copy(patch.resolve(name), output.resolve(name));
     }
 
@@ -110,44 +102,6 @@ public final class PackGameData {
                 throw new IOException("Invalid slot " + id + " in " + file);
             slots.set(id, Arrays.copyOfRange(bytes, offset, offset + length));
         }
-    }
-
-    private static void mergeTable(Path base, Path patch, Path output, String name, int width) throws IOException {
-        Map<Integer, byte[]> rows = new java.util.TreeMap<>();
-        for (Path file : List.of(base.resolve(name.toUpperCase(Locale.ROOT)), patch.resolve(name))) {
-            byte[] bytes = Files.readAllBytes(file);
-            ByteBuffer data = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
-            if (bytes.length == 0) throw new IOException("Empty " + file);
-            int count = data.get() & 255;
-            if (count == 255 && data.remaining() >= 2) count = data.getShort() & 65535;
-            if (data.remaining() != count * width) throw new IOException("Invalid record count in " + file);
-            for (int pos = data.position(); pos < bytes.length; pos += width)
-                rows.put(data.getShort(pos) & 65535, Arrays.copyOfRange(bytes, pos, pos + width));
-        }
-        int count = rows.size();
-        if (count > 65535 || (name.equals("monsters.dat") && count >= 255))
-            throw new IOException("Too many records in " + name);
-        ByteArrayOutputStream result = new ByteArrayOutputStream();
-        if (count >= 255) {
-            result.write(255);
-            result.write(count);
-            result.write(count >>> 8);
-        } else result.write(count);
-        rows.values().forEach(result::writeBytes);
-        write(output.resolve(name), result.toByteArray());
-    }
-
-    private static byte[] named(String title, Map<String, byte[]> files) throws IOException {
-        List<byte[]> entries = new ArrayList<>();
-        for (var file : files.entrySet()) {
-            byte[] name = file.getKey().getBytes(StandardCharsets.US_ASCII);
-            if (name.length >= NAME_BYTES || !file.getKey().equals(new String(name, StandardCharsets.US_ASCII)))
-                throw new IOException("Invalid FLEX filename " + file.getKey());
-            byte[] entry = Arrays.copyOf(name, NAME_BYTES + file.getValue().length);
-            System.arraycopy(file.getValue(), 0, entry, NAME_BYTES, file.getValue().length);
-            entries.add(entry);
-        }
-        return flex(title, entries);
     }
 
     private static byte[] flex(String title, List<byte[]> entries) {

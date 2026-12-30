@@ -3,7 +3,6 @@ package ultima6;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
-import java.util.BitSet;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -14,7 +13,7 @@ import ultima6.Shapes.ShapeClass;
  * One mutable session. Terrain templates and shape definitions belong to the
  * shared archive.
  */
-final class GameData {
+final class GameData implements AutoCloseable {
 
     static final int REGIONS_PER_AXIS = 12, CHUNKS_PER_REGION = 16, TILES_PER_CHUNK = 16;
     static final int SIZE = REGIONS_PER_AXIS * CHUNKS_PER_REGION * TILES_PER_CHUNK;
@@ -43,7 +42,7 @@ final class GameData {
     }
     private final Map<WorldMap, Area> visited = new EnumMap<>(WorldMap.class);
 
-    GameData(ShapeArchive art, List<Npc> npcs, WorldMap worldMap, byte[] flags) {
+    GameData(ShapeArchive art, List<Npc> npcs, WorldMap worldMap) {
         this.art = art;
         this.records = art.records;
         this.npcs = npcs;
@@ -57,8 +56,13 @@ final class GameData {
             register(npc);
         }
         inventory = new Inventory(this);
-        usecode = new Usecode(this, flags);
+        usecode = new Usecode(this);
         simulation = new NpcSimulation(this);
+    }
+
+    @Override
+    public void close() {
+        simulation.close();
     }
 
     void register(ObjectEntry object) {
@@ -322,7 +326,6 @@ final class GameData {
         final List<Special> specials = new ArrayList<>();
         EggData egg;
         Spellbook spellbook;
-        byte[] rawRecord;
 
         ObjectEntry(int shape, int frame) {
             shapeIndex = shape;
@@ -391,25 +394,24 @@ final class GameData {
     static final class ShapeRecord {
 
         int readyType = -1, armor = -1, damage = -1;
-        int armorImmunity, damageType;
+        int armorImmunity, armorFlags, damageType;
         int attackAnimation = 2;
-        int attackSound = -1;
+        int attackSound = -1, hitSound = -1, rangedAnimation;
         int weaponUse, weaponRange, weaponBonus;
         int ammo = -1, projectile = -1, missileSpeed = 3, rotation;
         boolean returns, deleteDepleted, noBlocking, explodes;
         Equipment.Ammunition ammunition;
-        int weaponPowers, weaponUsecode;
+        int weaponPowers, weaponUsecode, missileFlags, missileSpeedCode;
         boolean lucky, autoHit, noDamage;
         boolean readySpell;
         int weight, volume;
 
         final int num;
         final int[] tfa = new int[3], dims = new int[3];
-        final boolean occludes;
         final int xDimension, yDimension;
         MonsterData monster;
 
-        ShapeRecord(int num, byte[] attributes, byte[] dimensions, byte[] weights, BitSet mask) {
+        ShapeRecord(int num, byte[] attributes, byte[] dimensions, byte[] weights) {
             this.num = num;
             for (int i = 0; i < 3; i++) {
                 int p = num * 3 + i;
@@ -425,7 +427,6 @@ final class GameData {
                 weight = weights[num * 2] & 255;
                 volume = weights[num * 2 + 1] & 255;
             }
-            occludes = mask.get(num);
         }
 
         boolean isAnimated() {
@@ -446,10 +447,6 @@ final class GameData {
 
         boolean isDoor() {
             return (tfa[1] & (1 << 5)) != 0;
-        }
-
-        boolean occludes() {
-            return this.occludes;
         }
 
         boolean isNotSelectable() {
@@ -487,6 +484,11 @@ final class GameData {
 
         public int get3dHeight() {
             return dims[2];
+        }
+
+        // Some mod actors have flat TFA data. Treat them as standing humans.
+        int actorHeight() {
+            return get3dHeight() == 0 ? NavigationMap.HEIGHT : get3dHeight();
         }
     }
 

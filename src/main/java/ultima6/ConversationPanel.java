@@ -260,6 +260,7 @@ final class ConversationPanel implements Disposable {
     }
 
     void draw(SpriteBatch batch, Texture map) {
+        batch.begin();
         batch.draw(map, MAP_SCREEN_X, MAP_SCREEN_Y, MAP_VIEWPORT_DIM, MAP_VIEWPORT_DIM);
         frame.draw(batch, SCREEN_WIDTH, SCREEN_HEIGHT, MAP_SCREEN_X, MAP_SCREEN_Y, MAP_VIEWPORT_DIM, bounds);
         batch.end();

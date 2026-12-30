@@ -87,7 +87,7 @@ final class StatsDialog extends Dialog {
         String[] names = new String[party.size()];
         int guarded = 0;
         for (int i = 0; i < party.size(); i++) {
-            names[i] = i == 0 ? "Avatar" : party.get(i).name;
+            names[i] = party.get(i).name;
             if (party.get(i).guarded) {
                 guarded = i;
             }
@@ -119,7 +119,7 @@ final class StatsDialog extends Dialog {
             image.setName("stats-portrait-" + i);
             image.setScaling(Scaling.fit);
             header.add(image).size(84).padTop(8).row();
-            Label name = new Label(i == 0 ? "Avatar" : member.name, skin, "section");
+            Label name = new Label(member.name, skin, "section");
             name.setName("stats-name-" + i);
             name.setColor(GOLD);
             header.add(name).pad(6, 4, 8, 4).row();

@@ -261,24 +261,31 @@ final class Usecode {
 
     private final GameData game;
     final UsecodeItems items;
-    private final byte[] globalFlags;
+    // Initial quest state. Unnamed flags retain the mod's numeric IDs.
+    private static final int[] INITIAL_FLAGS = {
+        2, 20, 30, 59, GOT_TRINSIC_PASSWORD, MET_FINNIGAN, 77, EXPECTED_TO_LOOK_IN_STABLES,
+        92, 163, 184, 331, 393, 396, 397, 477, 484, 485, 486, 487, 488, 489, 490, 494,
+        503, 505, 514, 549, 557, 558, 560, 582, 584, 585, 587, 617, 618, 699, 701, 722,
+        PLAY_ORIGINAL_TRACKS
+    };
+    private final boolean[] globalFlags = new boolean[2048];
 
-    Usecode(GameData game, byte[] globalFlags) {
+    Usecode(GameData game) {
         this.game = game;
-        this.globalFlags = globalFlags;
+        for (int flag : INITIAL_FLAGS) setFlag(flag);
         items = new UsecodeItems(game);
     }
 
     boolean flag(int id) {
-        return globalFlags[id] != 0;
+        return globalFlags[id];
     }
 
     void setFlag(int id) {
-        globalFlags[id] = 1;
+        globalFlags[id] = true;
     }
 
     void clearFlag(int id) {
-        globalFlags[id] = 0;
+        globalFlags[id] = false;
     }
 
     void learn(int id, int experience) {

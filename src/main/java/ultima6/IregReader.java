@@ -8,7 +8,7 @@ import ultima6.GameData.*;
 import ultima6.Shapes.ShapeClass;
 
 /**
- * The same records occur in map regions, NPC equipment and nested containers.
+ * Reads map objects and their nested containers.
  */
 final class IregReader {
 
@@ -22,10 +22,6 @@ final class IregReader {
         List<ObjectEntry> roots = new ArrayList<>();
         read(data, roots, null, 0);
         return roots;
-    }
-
-    void readInventory(ByteBuffer data, ObjectEntry actor) throws IOException {
-        read(data, null, actor, 1);
     }
 
     private void read(ByteBuffer data, List<ObjectEntry> roots, ObjectEntry owner, int depth) throws IOException {
@@ -73,8 +69,7 @@ final class IregReader {
             ObjectEntry item = new ObjectEntry(shape, extended ? data.get(start + 4) & 255 : packed >>> 10);
             item.x = data.get(start) & 255;
             item.y = data.get(start + 1) & 255;
-            item.rawRecord = new byte[size];
-            data.get(item.rawRecord);
+            data.position(start + size);
             int p = start + size - len;
             ShapeClass kind = records.get(shape).getShapeClass();
             boolean children = false;
@@ -135,23 +130,11 @@ final class IregReader {
         }
     }
 
-    static void scripts(ByteBuffer data, ObjectEntry actor) throws IOException {
-        while (true) {
-            require(data, 2);
-            if ((data.get() & 255) != 255) {
-                throw new IOException("Missing NPC script marker");
-            }
-            if (!special(data, actor)) {
-                return;
-            }
-        }
-    }
-
-    private static boolean special(ByteBuffer data, ObjectEntry item) throws IOException {
+    private static void special(ByteBuffer data, ObjectEntry item) throws IOException {
         require(data, 1);
         int type = data.get() & 255;
         if (type == 2) {
-            return false;
+            return;
         }
         require(data, 2);
         int length = data.getChar();
@@ -159,7 +142,6 @@ final class IregReader {
         byte[] payload = new byte[length];
         data.get(payload);
         item.specials.add(new Special(type, payload));
-        return true;
     }
 
     private static void require(ByteBuffer data, int n) throws IOException {

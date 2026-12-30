@@ -51,6 +51,18 @@ public class GameDataLoaderTest {
     }
 
     @Test
+    public void occludersIncludeWallsRoofsAndUpperFloors() {
+        assertEquals(java.util.stream.IntStream.range(0, 2048).filter(Shapes::isOccluder).count(), 75L);
+        assertTrue(Shapes.isOccluder(151));
+        assertTrue(Shapes.isOccluder(156));
+        assertTrue(Shapes.isOccluder(Shapes.FLOOR));
+        assertTrue(Shapes.isOccluder(1246));
+        assertFalse(Shapes.isOccluder(Shapes.CARPET));
+        assertFalse(Shapes.isOccluder(Shapes.AVATAR));
+        assertFalse(Shapes.isOccluder(2048));
+    }
+
+    @Test
     public void typedShapeProperties() {
         assertEquals(ShapeInfo.getExplosion(1177), new ShapeInfo.Explosion(4, 9));
         assertEquals(ShapeInfo.getSound(1185), new ShapeInfo.Sound(113, 100, 20, false, 0));
@@ -94,9 +106,8 @@ public class GameDataLoaderTest {
 
     @Test
     public void sharesDefinitionsButNotRuntimeState() throws IOException {
-        var save = GameAssets.initialFiles();
-        var one = GameDataLoader.load(art, WorldMap.BRITANNIA, save);
-        var two = GameDataLoader.load(art, WorldMap.BRITANNIA, save);
+        var one = GameDataLoader.load(art, WorldMap.BRITANNIA);
+        var two = GameDataLoader.load(art, WorldMap.BRITANNIA);
         assertSame(one.records, two.records);
         assertSame(one.tileAt(935, 1071), two.tileAt(935, 1071));
         assertNotSame(one.avatar.currentChunk, two.avatar.currentChunk);
@@ -110,11 +121,50 @@ public class GameDataLoaderTest {
         assertNull(two.inventory.find(two.avatar, 641, 28, 1));
         assertEquals(two.avatar.hp, 15);
         assertFalse(two.usecode.flag(Usecode.ASKED_NYSTUL_ABOUT_ORB));
-        assertTrue(save.values().stream().allMatch(buffer -> buffer.position() == 0));
+        one.npcs.get(1).timetable.clear();
+        assertEquals(two.npcs.get(1).timetable.size(), 4);
+        one.usecode.clearFlag(Usecode.GOT_TRINSIC_PASSWORD);
+        assertTrue(two.usecode.flag(Usecode.GOT_TRINSIC_PASSWORD));
     }
 
     @Test
-    public void readsEquipmentAndExtendedActorRecords() throws IOException {
+    public void startingRosterKeepsNestedInventoryAndCastleSchedules() {
+        var roster = NpcLoader.create(WorldMap.BRITANNIA);
+        assertEquals(roster.size(), 356);
+        assertEquals(roster.get(0).shapeIndex, Shapes.AVATAR);
+        assertEquals(roster.stream().filter(n -> n.used).count(), 257L);
+        assertEquals(roster.stream().mapToInt(this::carriedCount).sum(), 653);
+        assertEquals(roster.get(287).usecodeName, "PegJr");
+        assertTrue(roster.get(23).scriptFlags.get(1));
+        var body = roster.get(260).equipped(Slot.HAND);
+        assertTrue(body.corpse);
+        assertEquals(body.contents.get(0).shapeIndex, Shapes.AMULET);
+        assertSame(body.contents.get(0).owner, body);
+        var king = roster.get(148);
+        assertEquals(king.schedule, NpcSimulation.SIT);
+        assertEquals(king.z, 3);
+        assertEquals(king.frameIndex, 26);
+        assertEquals(NpcLoader.scheduleAt(king, 9 * 60).lift, 3);
+        assertEquals(NpcLoader.create(WorldMap.DUNGEONS_1).get(148).schedule, NpcSimulation.SLEEP);
+    }
+
+    private int carriedCount(ObjectEntry owner) {
+        return owner.contents.size() + owner.contents.stream().mapToInt(this::carriedCount).sum();
+    }
+
+    @Test
+    public void initialFlagsAreSharedByBothStarts() throws IOException {
+        for (boolean house : new boolean[]{false, true}) {
+            var state = GameDataLoader.newGame(art, house).usecode;
+            assertEquals(java.util.stream.IntStream.range(0, 2048).filter(state::flag).count(), 41L);
+            assertTrue(state.flag(Usecode.PLAY_ORIGINAL_TRACKS));
+            assertTrue(state.flag(Usecode.MET_FINNIGAN));
+            assertFalse(state.flag(Usecode.DEBUG));
+        }
+    }
+
+    @Test
+    public void startingEquipmentAndActorDefinitions() throws IOException {
         var game = GameDataLoader.newGame(art, false);
         var iolo = game.npcs.get(1);
         assertEquals(iolo.equipped(Slot.HAND).shapeIndex, 598);
@@ -126,7 +176,6 @@ public class GameDataLoaderTest {
         assertEquals(game.npcs.get(148).usecode, 0x494);
         assertEquals(game.npcs.get(148).timetable.size(), 5);
         assertEquals(game.npcs.stream().mapToInt(n -> n.timetable.size()).sum(), 833);
-        assertTrue(game.npcs.stream().anyMatch(n -> "PegJr".equals(n.usecodeName)));
         assertNull(game.npcs.get(50).currentChunk);
         assertEquals(art.records.get(599).damage, 6);
         assertEquals(art.records.get(599).readyType, Slot.HAND.id);
@@ -139,12 +188,61 @@ public class GameDataLoaderTest {
     }
 
     @Test
+    public void equipmentDefinitionsKeepCombatAndSlotProperties() {
+        var records = art.records;
+        assertEquals(records.stream().filter(r -> r.readyType >= 0).count(), 280L);
+        assertEquals(records.stream().filter(r -> r.armor >= 0).count(), 46L);
+        assertEquals(records.stream().filter(r -> r.damage >= 0).count(), 125L);
+        assertEquals(records.stream().filter(r -> r.ammunition != null).count(), 21L);
+
+        var bow = records.get(598);
+        assertEquals(Equipment.mask(Slot.HAND.id, bow), (1 << Slot.HAND.id) | (1 << Slot.OTHER_HAND.id));
+        assertEquals(bow.weaponUse, Equipment.Use.RANGED.id);
+        assertEquals(bow.weaponRange, 25);
+        assertEquals(bow.ammo, 723);
+        assertEquals(bow.hitSound, 1);
+        var bolt = records.get(417).ammunition;
+        assertEquals(bolt.family, bow.ammo);
+        assertEquals(bolt.type, Equipment.Damage.MAGIC.id);
+        assertTrue(bolt.lucky);
+        assertTrue(records.get(554).ammunition.explodes);
+        assertEquals(records.get(559).weaponPowers, Equipment.MAGEBANE);
+        assertEquals(records.get(559).weaponBonus, 2);
+        assertEquals(records.get(838).armorImmunity, 0x3e);
+        assertEquals(records.get(609).armorFlags, 1);
+        var spell = records.get(397);
+        assertTrue(spell.readySpell && spell.autoHit && spell.deleteDepleted);
+        assertEquals(spell.ammo, Equipment.CHARGES);
+        assertEquals(spell.weaponUsecode, 1673);
+    }
+
+    @Test
+    public void monsterTraitsAndLootPreserveOriginalIdsAndRolls() {
+        var monsters = art.records.stream().map(r -> r.monster).filter(java.util.Objects::nonNull).toList();
+        assertEquals(monsters.size(), 75);
+        assertEquals(monsters.stream().filter(m -> m.equipment != 0).map(m -> m.equipment).distinct().count(), 22L);
+        var sets = MonsterData.LOADOUTS;
+        assertEquals(sets.size(), 6090); // Includes the no-equipment sentinel at zero.
+        assertEquals(sets.stream().filter(set -> !set.isEmpty()).distinct().count(), 68L);
+        for (var monster : monsters) assertSame(monster.loot, sets.get(monster.equipment));
+        var hydra = art.records.get(160).monster;
+        assertEquals(hydra.movement, MonsterData.SWIM | MonsterData.WALK | MonsterData.NO_BODY);
+        assertTrue(hydra.bloodless && hydra.silent && hydra.noBody);
+        assertEquals(hydra.powerImmunity, Equipment.POISON);
+        assertEquals(hydra.equipment, 20);
+        assertEquals(hydra.loot.get(0), new MonsterData.Loot(731, 70, 12));
+        assertEquals(sets.get(2).stream().filter(new MonsterData.Loot(646, 5, 1)::equals).count(), 4L);
+        assertSame(sets.get(34), sets.get(1));
+        assertEquals(sets.get(6088).get(0), new MonsterData.Loot(1207, 100, 5));
+        assertTrue(sets.get(6089).isEmpty());
+    }
+
+    @Test
     public void indexesEveryObjectOnceAcrossAllFourMaps() throws IOException {
-        var save = GameAssets.initialFiles();
         int[] eggs = {881, 657, 273, 69};
         int[] bodies = {69, 111, 13, 32};
         for (WorldMap map : WorldMap.values()) {
-            var game = GameDataLoader.load(art, map, save);
+            var game = GameDataLoader.load(art, map);
             BitSet seen = new BitSet();
             int eggCount = 0, corpseCount = 0, nested = 0;
             for (var row : game.regions) for (var region : row)

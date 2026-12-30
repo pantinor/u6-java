@@ -122,7 +122,7 @@ public class UsecodeTest {
     public void singularityRequiresAllThreePrinciplesAndAwardsKarmaOnce() throws IOException {
         var g = game();
         var state = g.usecode;
-        var altar = state.create(1239,0,935,1071,0);
+        var altar = state.create(1239,0,934,1071,0);
         var first = state.items.meditate(altar);
         first.choose("Codex");
         first.choose("both races");
@@ -132,12 +132,13 @@ public class UsecodeTest {
         assertFalse(early.choices().contains("un-or-us"));
         int xp = g.avatar.experience;
         for (int i=0; i<3; i++) {
-            var statue = state.create(906,i,936,1071,0);
+            var statue = state.create(906,i,939,1071,0);
             for (int j=0; j<2; j++) {
                 var teacher = state.items.meditate(statue);
                 teacher.choose("job");
                 teacher.choose(java.util.List.of("Control","Passion","Diligence").get(i));
             }
+            state.remove(statue);
         }
         assertEquals(g.avatar.experience,xp+300);
         int karma = g.npcs.get(246).experience;

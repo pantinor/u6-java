@@ -157,9 +157,7 @@ final class ObjectRendering {
             ty = object.y;
             xmin = tx - record.get3dXtiles(object.frameIndex) + 1;
             ymin = ty - record.get3dYtiles(object.frameIndex) + 1;
-            // Some mod actors have flat TFA data.
-            // Use a standing human's height for ordering only.
-            zsize = object instanceof NpcLoader.Npc && record.get3dHeight() == 0 ? 4 : record.get3dHeight();
+            zsize = object instanceof NpcLoader.Npc ? record.actorHeight() : record.get3dHeight();
             zmin = object.z - (zsize == 0 ? 1 : 0);
             zmax = object.z + zsize - 1;
             area = new Rectangle(left, top, frame.width, frame.height);
@@ -242,10 +240,10 @@ final class ObjectRendering {
             if (zover || z == 0 || x == z) {
                 return x;
             }
-            if (a.zmax / 5 < b.zmin / 5 && b.record.occludes()) {
+            if (a.zmax / 5 < b.zmin / 5 && Shapes.isOccluder(b.record.num)) {
                 return -1;
             }
-            return b.zmax / 5 < a.zmin / 5 && a.record.occludes() ? 1 : 0;
+            return b.zmax / 5 < a.zmin / 5 && Shapes.isOccluder(a.record.num) ? 1 : 0;
         }
         if (xover) {
             return zover || z == 0 || y == z ? y : 0;

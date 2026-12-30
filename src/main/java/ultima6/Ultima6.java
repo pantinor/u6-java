@@ -2,34 +2,35 @@ package ultima6;
 
 import com.badlogic.gdx.Game;
 import com.badlogic.gdx.Gdx;
-import com.badlogic.gdx.Input.Keys;
 import com.badlogic.gdx.Screen;
-import com.badlogic.gdx.ScreenAdapter;
 import com.badlogic.gdx.backends.lwjgl.LwjglApplication;
 import com.badlogic.gdx.backends.lwjgl.LwjglApplicationConfiguration;
-import com.badlogic.gdx.graphics.GL20;
+import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.Pixmap;
 import com.badlogic.gdx.graphics.Texture;
-import com.badlogic.gdx.graphics.g2d.BitmapFont;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
-import com.badlogic.gdx.utils.Align;
+import com.badlogic.gdx.utils.ScreenUtils;
 import com.badlogic.gdx.utils.viewport.FitViewport;
 import java.io.IOException;
 import java.nio.ByteOrder;
+import java.nio.IntBuffer;
 
 public class Ultima6 extends Game {
 
     public static final int SCREEN_WIDTH = 1456, SCREEN_HEIGHT = 912, MAP_VIEWPORT_DIM = 768;
-    ConversationPanel panel;
+    enum Start { CASTLE, HOUSE, INTRO }
+
     final FitViewport viewport = new FitViewport(SCREEN_WIDTH, SCREEN_HEIGHT);
-    private final int[] pixels = new int[GameData.WIDTH * GameData.HEIGHT];
     SpriteBatch batch;
-    private BitmapFont font;
-    private Pixmap buffer;
-    Texture texture;
+    ConversationPanel panel;
+
     private ShapeArchive art;
-    private GameData castle;
-    private String error;
+    private GameData session;
+    private Texture backdrop;
+    private Texture mapTexture;
+    private Pixmap buffer;
+    private IntBuffer rgba;
+    private final int[] pixels = new int[GameData.WIDTH * GameData.HEIGHT];
 
     public static void main(String[] args) {
         LwjglApplicationConfiguration config = new LwjglApplicationConfiguration();
@@ -45,44 +46,75 @@ public class Ultima6 extends Game {
     public void create() {
         batch = new SpriteBatch();
         panel = new ConversationPanel(viewport, batch);
-        font = new BitmapFont();
-        font.getData().setScale(2);
         buffer = new Pixmap(GameData.WIDTH, GameData.HEIGHT, Pixmap.Format.RGBA8888);
-        texture = new Texture(buffer);
+        rgba = buffer.getPixels().order(ByteOrder.BIG_ENDIAN).asIntBuffer();
+        mapTexture = new Texture(buffer);
         menu();
     }
 
     void menu() {
-        error = null;
         try {
-            if (art == null) {
-                art = new ShapeArchive();
+            if (art == null) art = new ShapeArchive();
+            if (backdrop == null) {
+                // Keep only the rendered castle, never a live game behind the menu.
+                try (var preview = GameDataLoader.newGame(art, false)) {
+                    renderMap(preview, false);
+                    backdrop = new Texture(buffer);
+                }
             }
-            castle = GameDataLoader.newGame(art, false);
-            upload(castle, false);
         } catch (IOException | RuntimeException failure) {
-            report(failure);
+            loadFailed(failure);
+            return;
         }
-        replaceScreen(new StartScreen());
+        replaceScreen(new StartScreen(this, backdrop, null), null);
     }
 
-    private void report(Exception failure) {
+    void start(Start location) {
+        start(location, "");
+    }
+
+    void start(Start location, String name) {
+        GameData game = null;
+        Screen next;
+        try {
+            game = GameDataLoader.newGame(art, location != Start.CASTLE);
+            if (!name.isBlank()) game.avatar.name = name.strip();
+            next = location == Start.INTRO ? new IntroScreen(this, game) : new GameScreen(this, game);
+        } catch (IOException | RuntimeException failure) {
+            if (game != null) game.close();
+            loadFailed(failure);
+            return;
+        }
+        replaceScreen(next, game);
+    }
+
+    private void loadFailed(Exception failure) {
         Gdx.app.error("Ultima6", "Could not load game data", failure);
-        error = "Could not load game data. Check the packaged static resources.\n" + failure;
+        String message = "Could not load game data. Check the packaged static resources.\n" + failure;
+        replaceScreen(new StartScreen(this, backdrop, message), null);
     }
 
-    private void replaceScreen(Screen next) {
+    private void replaceScreen(Screen next, GameData nextSession) {
         Screen previous = getScreen();
         setScreen(next);
-        if (previous != null) {
-            previous.dispose();
-        }
+        if (previous != null) previous.dispose();
+        if (session != null) session.close();
+        session = nextSession;
+    }
+
+    private void renderMap(GameData world, boolean roofs) {
+        world.renderer.render(pixels, roofs);
+        rgba.clear();
+        rgba.put(pixels);
     }
 
     void upload(GameData world, boolean roofs) {
-        world.renderer.render(pixels, roofs);
-        buffer.getPixels().order(ByteOrder.BIG_ENDIAN).asIntBuffer().put(pixels);
-        texture.draw(buffer, 0, 0);
+        renderMap(world, roofs);
+        mapTexture.draw(buffer, 0, 0);
+    }
+
+    void drawWorld() {
+        panel.draw(batch, mapTexture);
     }
 
     @Override
@@ -91,115 +123,21 @@ public class Ultima6 extends Game {
         super.resize(width, height);
     }
 
-    void begin() {
-        Gdx.gl.glClearColor(0, 0, 0, 1);
-        Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT);
+    @Override
+    public void render() {
+        ScreenUtils.clear(Color.BLACK);
         batch.setProjectionMatrix(viewport.getCamera().combined);
-        batch.begin();
-
-        batch.setColor(1, 1, 1, 1);
-    }
-
-    private void label(String text, int y) {
-        font.setColor(0, 0, 0, 1);
-        font.draw(batch, text, 42, y - 2, SCREEN_WIDTH - 80, Align.center, true);
-        font.setColor(1, .88f, .58f, 1);
-        font.draw(batch, text, 40, y, SCREEN_WIDTH - 80, Align.center, true);
-    }
-
-    private final class StartScreen extends ScreenAdapter {
-
-        @Override
-        public void render(float delta) {
-            begin();
-            if (error == null) {
-                batch.setColor(.32f, .32f, .32f, 1);
-                batch.draw(texture, 0, (SCREEN_HEIGHT - SCREEN_WIDTH) / 2f, SCREEN_WIDTH, SCREEN_WIDTH);
-                batch.setColor(1, 1, 1, 1);
-            }
-            font.getData().setScale(5);
-            label("ULTIMA VI", 565);
-            font.getData().setScale(2);
-            label("THE FALSE PROPHET", 475);
-            if (error == null) {
-                label("I    Narrated introduction", 375);
-                label("Enter    Lord British's castle", 320);
-                label("H    The Avatar's house", 265);
-            } else {
-                label(error, 380);
-                label("Enter    Retry", 145);
-            }
-            label("Esc    Quit", 90);
-            batch.end();
-            if (pressed(Keys.ESCAPE)) {
-                Gdx.app.exit();
-            } else if (error != null) {
-                if (pressed(Keys.ENTER)) {
-                    menu();
-                }
-            } else if (pressed(Keys.I)) {
-                try {
-                    replaceScreen(new IntroScreen());
-                } catch (IOException | RuntimeException failure) {
-                    report(failure);
-                }
-            } else if (pressed(Keys.ENTER) || pressed(Keys.H)) {
-                try {
-                    replaceScreen(new GameScreen(Ultima6.this, pressed(Keys.H) ? GameDataLoader.newGame(art, true) : castle));
-                } catch (IOException | RuntimeException failure) {
-                    report(failure);
-                }
-            }
-        }
-    }
-
-    private final class IntroScreen extends ScreenAdapter {
-
-        private final Intro intro;
-        private final GameData earth;
-
-        IntroScreen() throws IOException {
-            intro = new Intro();
-            earth = GameDataLoader.newGame(art, true);
-            panel.narration(art, earth.startMinute);
-            showPage();
-        }
-
-        private void showPage() {
-            earth.show(intro.page());
-            panel.setText(intro.page().text);
-            upload(earth, false);
-        }
-
-        @Override
-        public void render(float delta) {
-            if (pressed(Keys.ESCAPE)) {
-                menu();
-                return;
-            }
-            if (pressed(Keys.SPACE) || pressed(Keys.ENTER)) {
-                if (!intro.advance()) {
-                    replaceScreen(new GameScreen(Ultima6.this, castle));
-                    return;
-                }
-                showPage();
-            }
-            begin();
-            panel.draw(batch, texture);
-        }
-    }
-
-    private static boolean pressed(int key) {
-        return Gdx.input.isKeyJustPressed(key);
+        batch.setColor(Color.WHITE);
+        super.render();
     }
 
     @Override
     public void dispose() {
-        replaceScreen(null);
+        replaceScreen(null, null);
+        if (backdrop != null) backdrop.dispose();
         panel.dispose();
-        texture.dispose();
+        mapTexture.dispose();
         buffer.dispose();
         batch.dispose();
-        font.dispose();
     }
 }

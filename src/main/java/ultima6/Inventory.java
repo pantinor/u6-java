@@ -122,29 +122,23 @@ final class Inventory {
         if (outer instanceof Npc) {
             return game.members.contains(outer);
         }
-        if (outer.currentChunk == null || outer.hidden || Math.abs(outer.z - game.avatar.z) > 4) {
-            return false;
-        }
-        var r = game.records.get(outer.shapeIndex);
-        int x = Math.min(outer.x, Math.max(game.avatar.x, outer.x - r.get3dXtiles(outer.frameIndex) + 1));
-        int y = Math.min(outer.y, Math.max(game.avatar.y, outer.y - r.get3dYtiles(outer.frameIndex) + 1));
-        return clearReach(x, y);
+        return !outer.hidden && game.collision.canReach(outer);
     }
 
-    private boolean clearReach(int x, int y) {
-        int dx = x - game.avatar.x, dy = y - game.avatar.y;
-        if (Math.abs(dx) > 2 || Math.abs(dy) > 2) {
-            return false;
+    String grabError(ObjectEntry item) {
+        if (!movable(item)) {
+            return "That cannot be moved.";
         }
-        if (dx != 0 && dy != 0 && !game.collision.passable(game.avatar.x + Integer.signum(dx), game.avatar.y)
-                && !game.collision.passable(game.avatar.x, game.avatar.y + Integer.signum(dy))) {
-            return false;
+        if (!reachable(item)) {
+            return "Out of reach.";
         }
-        if (Math.abs(dx) < 2 && Math.abs(dy) < 2) {
-            return true;
+        if (locked(item.owner)) {
+            return "The chest is locked.";
         }
-        return game.collision.passable(game.avatar.x + dx / 2, game.avatar.y + dy / 2)
-                || game.collision.passable(x - dx / 2, y - dy / 2);
+        if (!(root(item) instanceof Npc) && weight(item) > capacity(game.avatar)) {
+            return "Too heavy to lift.";
+        }
+        return null;
     }
 
     private void detach(ObjectEntry item) {
@@ -190,16 +184,17 @@ final class Inventory {
     }
 
     String storageError(ObjectEntry item, ObjectEntry destination) {
-        if (!movable(item)) {
-            return "That cannot be moved.";
+        String error = grabError(item);
+        if (error != null) {
+            return error;
         }
-        if (!reachable(item) || !reachable(destination)) {
+        if (!reachable(destination)) {
             return "Out of reach.";
         }
         if (!container(destination)) {
             return "Choose a container or party member.";
         }
-        if (locked(item.owner) || locked(destination)) {
+        if (locked(destination)) {
             return "The chest is locked.";
         }
         for (ObjectEntry parent = destination; parent != null; parent = parent.owner) {
@@ -209,7 +204,7 @@ final class Inventory {
         }
         ObjectEntry holder = root(destination);
         if (holder instanceof Npc && holder != root(item)
-                && weight(holder) + weight(item) > ((Npc) holder).strength * 20) {
+                && weight(holder) + weight(item) > capacity(holder)) {
             return "Too heavy to carry.";
         }
         return null;
@@ -225,21 +220,20 @@ final class Inventory {
     }
 
     String drop(ObjectEntry item, int x, int y) {
-        if (!movable(item) || locked(item.owner)) {
-            return "That cannot be moved.";
+        String error = grabError(item);
+        if (error != null) {
+            return error;
         }
-        if (!reachable(item) || x < 0 || y < 0 || x >= GameData.SIZE || y >= GameData.SIZE || !clearReach(x, y)) {
+        int lift = game.collision.lift(x, y, game.avatar.z);
+        if (!game.collision.canPlace(item, x, y, lift)) {
             return "Out of reach.";
-        }
-        if (!game.collision.passable(x, y) || Math.abs(game.collision.lift(x, y, game.avatar.z) - game.avatar.z) > 1) {
-            return "No room there.";
         }
         var info = game.records.get(item.shapeIndex);
         int left = x - info.get3dXtiles(item.frameIndex) + 1;
         int top = y - info.get3dYtiles(item.frameIndex) + 1;
         for (int ty = top; ty <= y; ty++) {
             for (int tx = left; tx <= x; tx++) {
-                if (!game.collision.passable(tx, ty) || game.collision.lift(tx, ty, game.avatar.z) != game.collision.lift(x, y, game.avatar.z)) {
+                if (!game.collision.passable(tx, ty) || game.collision.lift(tx, ty, game.avatar.z) != lift) {
                     return "No room there.";
                 }
                 for (Npc actor : game.members) {
@@ -250,7 +244,7 @@ final class Inventory {
             }
         }
         detach(item);
-        game.place(item, x, y, game.collision.lift(x, y, game.avatar.z));
+        game.place(item, x, y, lift);
         game.collision.index(item);
         game.eggs.objectChanged(item);
         return "";

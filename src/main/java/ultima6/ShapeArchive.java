@@ -4,16 +4,12 @@ import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.ArrayList;
-import java.util.BitSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import ultima6.GameAssets.FlexArchive;
 import ultima6.GameData.*;
 
-/**
- * Premerged U6 FLEX shapes and portraits.
- */
 final class ShapeArchive {
 
     private final ByteBuffer[] shapes;
@@ -53,10 +49,9 @@ final class ShapeArchive {
         byte[] flags = GameAssets.bytes("tfa.dat");
         byte[] dims = GameAssets.bytes("shpdims.dat");
         byte[] weights = GameAssets.bytes("wgtvol.dat");
-        BitSet occludes = BitSet.valueOf(GameAssets.bytes("occlude.dat"));
         List<ShapeRecord> definitions = new ArrayList<>();
         for (int i = 0; i < shapes.length; i++) {
-            definitions.add(new ShapeRecord(i, flags, dims, weights, occludes));
+            definitions.add(new ShapeRecord(i, flags, dims, weights));
         }
         records = List.copyOf(definitions);
         Equipment.load(records);
@@ -76,8 +71,6 @@ final class ShapeArchive {
         }
     }
 
-    // A template is shared by all placed chunks with that id. Mutable objects
-    // are created separately for each location by GameDataLoader.
     private Shape[][] readTerrain(ByteBuffer chunks) throws IOException {
         if (chunks.remaining() < 10 || chunks.getInt() != -1 || chunks.getInt() != 0x746c7865
                 || chunks.getShort() != 0 || chunks.remaining() % 768 != 0) {
@@ -156,7 +149,7 @@ final class ShapeArchive {
         int width = left + right + 1, height = above + below + 1;
         Frame frame = reflect ? new Frame(height, width, above, left, false)
                 : new Frame(width, height, left, above, false);
-        // Scan lines store signed offsets relative to the shape hotspot.
+
         for (int line; (line = data.getShort() & 65535) != 0;) {
             int x = left + data.getShort(), y = above + data.getShort();
             int remaining = line >>> 1;

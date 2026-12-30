@@ -2,7 +2,6 @@ package ultima6;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
-import java.util.Map;
 import ultima6.GameAssets.FlexArchive;
 import ultima6.GameData.*;
 
@@ -17,33 +16,24 @@ final class GameDataLoader {
     }
 
     static GameData newGame(ShapeArchive art, boolean house) throws IOException {
-        GameData game = load(art, house ? WorldMap.DUNGEONS_1 : WorldMap.BRITANNIA, GameAssets.initialFiles());
-        game.avatar.shapeIndex = Shapes.AVATAR;
+        GameData game = load(art, house ? WorldMap.DUNGEONS_1 : WorldMap.BRITANNIA);
         if (!house) {
             game.inventory.castleStart();
         }
         return game;
     }
 
-    // Each load owns its actors, containers and flags, even when reusing the same save image.
-    static GameData load(ShapeArchive art, WorldMap map, Map<String, ByteBuffer> save) throws IOException {
-        var reader = new IregReader(art.records);
-        var npcs = NpcLoader.read(initial(save, "npc.dat"), reader);
-        if (npcs.size() <= 148) {
-            throw new IOException("Missing castle NPCs");
+    static GameData load(ShapeArchive art, WorldMap map) throws IOException {
+        GameData game = new GameData(art, NpcLoader.create(map), map);
+        try {
+            loadArea(game);
+            NpcLoader.populate(game);
+            game.simulation.start();
+            return game;
+        } catch (IOException | RuntimeException failure) {
+            game.close();
+            throw failure;
         }
-        NpcLoader.readSchedules(initial(save, "schedule.dat"), npcs, map == WorldMap.BRITANNIA);
-        ByteBuffer flags = initial(save, "flaginit");
-        if (flags.remaining() < 2048) {
-            throw new IOException("Truncated FLAGINIT");
-        }
-        byte[] globalFlags = new byte[flags.remaining()];
-        flags.get(globalFlags);
-        GameData game = new GameData(art, npcs, map, globalFlags);
-        loadArea(game);
-        NpcLoader.populate(game);
-        game.simulation.start();
-        return game;
     }
 
     static void loadArea(GameData game) throws IOException {
@@ -51,14 +41,6 @@ final class GameDataLoader {
         FlexArchive archive = GameAssets.flex(game.worldMap.archive);
         loader.loadRegions(archive);
         loader.loadObjects(archive);
-    }
-
-    private static ByteBuffer initial(Map<String, ByteBuffer> save, String name) throws IOException {
-        ByteBuffer data = save.get(name);
-        if (data == null) {
-            throw new IOException("Missing " + name + " in game data");
-        }
-        return data.duplicate().order(data.order());
     }
 
     private void loadRegions(FlexArchive archive) throws IOException {

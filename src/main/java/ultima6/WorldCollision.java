@@ -9,6 +9,7 @@ import static ultima6.NavigationMap.*;
 
 final class WorldCollision {
 
+    static final int GRAB_RANGE = 5;
     private final GameData game;
     private final Terrain[] chunks = new Terrain[SIDE * SIDE];
     private final BitSet dirty = new BitSet(chunks.length);
@@ -20,7 +21,6 @@ final class WorldCollision {
         dirty.set(0, chunks.length);
     }
 
-    // Object footprints extend northwest of their anchor, possibly into three other chunks.
     void index(ObjectEntry item) {
         var info = game.records.get(item.shapeIndex);
         int left = Math.max(0, item.x - info.get3dXtiles(item.frameIndex) + 1);
@@ -108,6 +108,76 @@ final class WorldCollision {
         return t;
     }
 
+    boolean canReach(ObjectEntry target) {
+        if (!inside(target.x, target.y) || target.currentChunk != game.chunkAt(target.x, target.y)) {
+            return false;
+        }
+        var shape = game.records.get(target.shapeIndex);
+        int x = Math.max(target.x - shape.get3dXtiles(target.frameIndex) + 1, Math.min(target.x, game.avatar.x));
+        int y = Math.max(target.y - shape.get3dYtiles(target.frameIndex) + 1, Math.min(target.y, game.avatar.y));
+        return clearReach(x, y, target.z, target, ItemInteraction.lever(target));
+    }
+
+    boolean canPlace(ObjectEntry item, int x, int y, int lift) {
+        return clearReach(x, y, lift, item, false);
+    }
+
+    private boolean clearReach(int endX, int endY, int lift, ObjectEntry ignore, boolean mounted) {
+        var actor = game.avatar;
+        if (actor.currentChunk == null || !inside(endX, endY) || lift < 0 || Math.abs(actor.z - lift) > GRAB_RANGE) {
+            return false;
+        }
+        var body = game.records.get(actor.shapeIndex);
+        int x = Math.max(actor.x - body.get3dXtiles(actor.frameIndex) + 1, Math.min(actor.x, endX));
+        int y = Math.max(actor.y - body.get3dYtiles(actor.frameIndex) + 1, Math.min(actor.y, endY));
+        int z = actor.z + body.actorHeight() - 1;
+        int dx = endX - x, dy = endY - y, dz = lift - z;
+        int distance = Math.max(Math.abs(dx), Math.abs(dy));
+        if (distance > GRAB_RANGE) {
+            return false;
+        }
+        int steps = Math.max(distance, Math.abs(dz));
+        int prevX = x, prevY = y;
+        for (int i = 1; i <= steps; i++) {
+            float fraction = (float) i / steps;
+            int px = Math.round(x + dx * fraction), py = Math.round(y + dy * fraction);
+            int pz = Math.round(z + dz * fraction);
+            if ((!mounted || px != endX || py != endY) && blocksReach(px, py, pz, ignore)) {
+                return false;
+            }
+            if (prevX != px && prevY != py && blocksReach(px, prevY, pz, ignore)
+                    && blocksReach(prevX, py, pz, ignore)) {
+                return false;
+            }
+            prevX = px;
+            prevY = py;
+        }
+        return true;
+    }
+
+    private boolean blocksReach(int x, int y, int z, ObjectEntry ignore) {
+        for (int cy = y / 16; cy <= y / 16 + 1 && cy < SIDE; cy++) {
+            for (int cx = x / 16; cx <= x / 16 + 1 && cx < SIDE; cx++) {
+                for (var o : game.chunkAt(cx * 16, cy * 16).objects) {
+                    if (o == ignore || o instanceof Npc || o.hidden || o.corpse || o.z > z || o.x < x || o.y < y) {
+                        continue;
+                    }
+                    var r = game.records.get(o.shapeIndex);
+                    if (!r.isSolid() || z >= o.z + r.get3dHeight() || o.x - x >= r.get3dXtiles(o.frameIndex)
+                            || o.y - y >= r.get3dYtiles(o.frameIndex)) {
+                        continue;
+                    }
+                    if (r.isDoor() && (o.frameIndex & 3) == 1 || game.usecode.items.isGate(o)
+                            || game.inventory.movable(o)) {
+                        continue;
+                    }
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     int lowestBlockedLift(int x, int y, int from) {
         if (!inside(x, y)) {
             return -1;
@@ -149,8 +219,6 @@ final class WorldCollision {
         return map;
     }
 
-    // Only the destination and the two diagonal clearance tiles matter on a live step.
-    // The worker snapshot above still needs every actor on the map.
     private NavigationMap local(Npc actor, boolean doors, int x, int y, int nx, int ny) {
         var map = new NavigationMap(chunks, doors, actor.z);
         for (int cy = Math.min(y, ny) / 16; cy <= Math.max(y, ny) / 16; cy++) {

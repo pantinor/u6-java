@@ -263,8 +263,7 @@ final class UsecodeItems {
             return new Statue(game, altar.frameIndex);
         }
         for (var v : Virtue.values()) {
-            if (altar.shapeIndex == ALTAR && v.matches(game, altar) && game.usecode.flag(v.freed)
-                    && game.inventory.reachable(altar)) {
+            if (altar.shapeIndex == ALTAR && v.matches(game, altar) && game.usecode.flag(v.freed)) {
                 return new Meditation(game, v);
             }
         }
