@@ -8,6 +8,9 @@ final class ItemNames {
     }
 
     static String name(ObjectEntry item) {
+        if (item.corpse && item.deceased != null) {
+            return "Body of " + item.deceased;
+        }
         if (item instanceof NpcLoader.Npc) {
             return ((NpcLoader.Npc) item).name;
         }

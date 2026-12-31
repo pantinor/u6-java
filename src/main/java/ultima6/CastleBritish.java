@@ -200,8 +200,7 @@ final class CastleBritish {
                             game.register(gem);
                             game.avatar.contain(gem, -1);
                         }
-                        game.avatar.experience += 100;
-                        state.setFlag(FOUND_OZ_BOOK);
+                        state.learn(FOUND_OZ_BOOK, 100);
                     }
                 }
                 case "tell Chuckles' secret" -> {

@@ -34,6 +34,7 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
     private int px, py, tileX, tileY;
     private boolean inside;
     private boolean roofs;
+    private boolean awaitingFirstMove;
     private float delay;
     private ObjectEntry targetingItem;
 
@@ -43,6 +44,7 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
         movement = new Movement(game);
         panel = app.panel;
         actions = new ItemInteraction(game);
+        awaitingFirstMove = game.combat.openingBattle();
 
         panel.party(game, game.art);
         app.upload(game, false);
@@ -87,9 +89,14 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
             panel.notice("Could not load the requested game resources.");
         }
         panel.setMinute(minute());
+        panel.reward(session == null && !modal() ? game.progression.notice(delta) : "");
         app.drawWorld();
         if (inside && hovered != null && !dragging && !modal() && session == null && targetingItem == null) {
-            panel.hover(app.batch, ItemNames.name(hovered), mouse.x, mouse.y);
+            String label = ItemNames.name(hovered);
+            if (hovered instanceof Npc n && (game.combat.enabled || game.combat.hostile(n))) {
+                label += "  " + n.hp + " HP";
+            }
+            panel.hover(app.batch, label, mouse.x, mouse.y);
         }
         if (preview != null || dragging && held != null) {
             app.batch.begin();
@@ -224,7 +231,10 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
             return;
         }
         String message;
-        if (game.usecode.items.isGate(item)) {
+        if (item.corpse) {
+            openInventory(item);
+            return;
+        } else if (game.usecode.items.isGate(item)) {
             message = game.usecode.items.enterGate() ? "You pass through the moongate." : "Step closer to the gate.";
         } else if (UsecodeItems.shrine(item.shapeIndex)) {
             session = game.usecode.items.meditate(item);
@@ -250,8 +260,7 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
         } else if (ItemInteraction.lever(item) || game.records.get(item.shapeIndex).isDoor()) {
             message = actions.toggle(item);
         } else if (actions.bed(item)) {
-            actions.rest(item);
-            message = "The party rests for one hour.";
+            message = actions.rest(item) > 0 ? "The party rests for one hour." : "It is unsafe to rest.";
         } else if (item.owner == null && game.inventory.movable(item)) {
             message = game.inventory.transfer(item, game.avatar, null);
             if (message.isEmpty()) {
@@ -331,6 +340,19 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
         } else if (item instanceof Npc && game.members.contains(item) && item != game.npcs.get(6)
                 && (item == game.avatar || !(Gdx.input.isKeyPressed(Keys.SHIFT_LEFT) || Gdx.input.isKeyPressed(Keys.SHIFT_RIGHT)))) {
             openInventory(item);
+        } else if (item instanceof Npc n && !game.members.contains(n)
+                && (game.combat.enabled || game.combat.hostile(n))) {
+            String message = game.combat.select(n);
+            panel.party(game, game.art);
+            panel.notice(message);
+            var weapon = game.avatar.equipped(Equipment.Slot.HAND);
+            int reach = weapon == null ? 1 : Math.max(1, game.records.get(weapon.shapeIndex).weaponRange);
+            if (!game.collision.clearShot(game.avatar, n)) {
+                reach = 1;
+            }
+            movement.walkTo(n.x, n.y, reach);
+        } else if (item instanceof Npc n && n.id < 0) {
+            panel.notice(n.name + " (" + n.hp + " HP)");
         } else if (item instanceof Npc) {
             if (movement.walkTo(item.x, item.y, 3)) {
                 target = (Npc) item;
@@ -344,6 +366,8 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
                 } else {
                     panel.notice(actions.examine(item) + "   That cannot be moved.");
                 }
+            } else if (item.corpse) {
+                panel.notice(actions.examine(item));
             } else {
                 String error = game.inventory.grabError(item);
                 if (error != null) {
@@ -365,6 +389,16 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
 
     private void update(float delta, boolean click) throws IOException {
         dirty = game.renderer.advance(delta);
+        if (game.avatar.hp <= 0) {
+            stop();
+            panel.notice("Thou hast fallen. Press Enter to return to the castle.");
+            if (pressed(Keys.ENTER) && game.combat.recover()) {
+                panel.party(game, game.art);
+                panel.notice("Thou art restored to life.");
+                app.upload(game, roofs);
+            }
+            return;
+        }
         dirty |= game.usecode.update(delta);
         if (game.usecode.pendingConversation != null) {
             stop();
@@ -384,6 +418,13 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
             dirty |= dragging;
             actions.reset();
             dragging = false;
+        } else if (held == null && pressed(Keys.C)) {
+            stop();
+            String mode = game.combat.toggle();
+            panel.party(game, game.art);
+            panel.notice(mode);
+        } else if (held == null && pressed(Keys.H) && game.combat.threatened()) {
+            panel.notice("Enemies are near!");
         } else if (held == null && pressed(Keys.H)) {
             stop();
             game.simulation.advanceMinutes(60, true);
@@ -412,14 +453,33 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
     }
 
     private void walk(float delta) throws IOException {
-        int oldHour = minute() / 60;
-        dirty |= game.simulation.update(delta, target);
-        if (minute() / 60 != oldHour) {
-            panel.party(game, game.art);
-        }
         int dx = axis(Keys.RIGHT, Keys.D, Keys.LEFT, Keys.A);
         int dy = axis(Keys.DOWN, Keys.S, Keys.UP, Keys.W);
         boolean keyboard = dx != 0 || dy != 0;
+        // Let the player inspect equipment before the real-time fight starts.
+        if (awaitingFirstMove) {
+            if (game.combat.openingBattle() && !keyboard && !pressed(Keys.SPACE)
+                    && !(inside && (Gdx.input.isButtonJustPressed(Buttons.LEFT)
+                    || Gdx.input.isButtonJustPressed(Buttons.RIGHT)))) {
+                panel.notice("Gargoyles followed thee through the gate! Click a target, move or press Space to begin.");
+                return;
+            }
+            awaitingFirstMove = false;
+        }
+        int oldHour = minute() / 60;
+        dirty |= game.simulation.update(delta, target);
+        if (minute() / 60 != oldHour || game.combat.partyChanged) {
+            game.combat.partyChanged = false;
+            panel.party(game, game.art);
+        }
+        if (game.combat.notice != null) {
+            panel.notice(game.combat.notice);
+            game.combat.notice = null;
+        }
+        if (game.combat.disabled(game.avatar) || game.avatar.scriptFlags.get(2)) {
+            movement.cancel();
+            return;
+        }
         if (keyboard) {
             actions.reset();
             movement.cancel();
@@ -448,7 +508,9 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
             delay = Movement.STEP_SECONDS * (d.dx != 0 && d.dy != 0 ? 1.414f : 1);
         } else {
             dirty |= game.step != 0;
-            movement.stand();
+            if (!game.combat.busy(game.avatar) || game.step != 0) {
+                movement.stand();
+            }
             if (pending != null) {
                 ObjectEntry item = pending;
                 pending = null;
@@ -627,8 +689,7 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
             case UNLOCK:
                 return actions.unlockChest(item);
             case BED:
-                actions.rest(item);
-                return "The party rests for one hour.";
+                return actions.rest(item) > 0 ? "The party rests for one hour." : "It is unsafe to rest.";
             case TORCH:
                 if (item.quality == 255) {
                     return "This torch is spent.";

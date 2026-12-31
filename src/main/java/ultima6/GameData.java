@@ -21,6 +21,8 @@ final class GameData implements AutoCloseable {
     final List<Npc> members;
     final Npc avatar;
     WorldMap worldMap;
+    final Progression progression = new Progression(this);
+    final CombatSystem combat = new CombatSystem(this);
     final EggHatcher eggs = new EggHatcher(this);
     final int startMinute;
     final Usecode usecode;
@@ -187,6 +189,7 @@ final class GameData implements AutoCloseable {
         if (landing.size() < members.size()) {
             return false;
         }
+        combat.relocated();
         simulation.beforeRelocation();
         for (int i = 0; i < members.size(); i++) {
             var tile = landing.get(i);
@@ -299,6 +302,7 @@ final class GameData implements AutoCloseable {
         int quality, quantity = 1, inventorySlot = -1, flags, usecode = -1;
         boolean fixed, temporary, hidden, corpse;
         int bodyNpc = -1;
+        String deceased;
         int bargeWidth, bargeHeight;
         Chunk currentChunk;
         ObjectEntry owner;

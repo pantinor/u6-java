@@ -23,8 +23,7 @@ final class IntroScreen extends ScreenAdapter {
     private static final float SCALE = SCREEN_WIDTH / 320f;
     private static final float LOGO_SECONDS = 2.5f;
     private final Ultima6 app;
-    private final Intro intro;
-    private final Intro.Part part;
+    private final Intro intro = new Intro();
     private final IntroArt art;
     private final Pixmap frame = new Pixmap(320, 200, Pixmap.Format.RGBA8888);
     private final Texture texture = new Texture(frame);
@@ -35,15 +34,13 @@ final class IntroScreen extends ScreenAdapter {
     private final GlyphLayout caption = new GlyphLayout();
     private IntroArt.Sprite scroll;
     private int scrollY;
-    private float elapsed, time, shotTime, prelude;
+    private float elapsed, time, shotTime;
+    private float prelude = 2 * LOGO_SECONDS;
     private int lastTick = -1;
 
-    IntroScreen(Ultima6 app, Intro.Part part, IntroArt art) {
+    IntroScreen(Ultima6 app, IntroArt art) {
         this.app = app;
-        this.part = part;
         this.art = art;
-        intro = new Intro(part);
-        prelude = part == Intro.Part.OPENING ? 2 * LOGO_SECONDS : 0;
         var generator = new FreeTypeFontGenerator(Gdx.files.classpath("game-ui/fonts/AlegreyaSans-Medium.ttf"));
         try {
             var params = new FreeTypeFontGenerator.FreeTypeFontParameter();
@@ -57,7 +54,7 @@ final class IntroScreen extends ScreenAdapter {
 
     @Override
     public void show() {
-        app.playMusic(part == Intro.Part.OPENING ? "bootup" : "intro");
+        app.playMusic("bootup");
     }
 
     private void layout() {
@@ -109,6 +106,9 @@ final class IntroScreen extends ScreenAdapter {
                 }
                 if (previous != intro.page().shot()) {
                     shotTime = 0;
+                    if (intro.page().shot() == Shot.PLAIN) {
+                        app.playMusic("intro");
+                    }
                 }
                 layout();
             }

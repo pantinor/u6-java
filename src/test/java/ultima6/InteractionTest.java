@@ -16,7 +16,10 @@ public class InteractionTest {
     }
 
     private GameData castle() throws IOException {
-        return GameDataLoader.newGame(art, false);
+        // Exercise reach, drops and beds without hostile actors occupying the test tiles.
+        var game = GameDataLoader.load(art, WorldMap.BRITANNIA);
+        game.inventory.castleStart();
+        return game;
     }
 
     @Test

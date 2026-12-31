@@ -80,6 +80,21 @@ final class Towns extends Usecode.Session {
             say("The ghost moves his lips. No sound reaches thee.");
             return;
         }
+        if (npc.id == 190 && (!state.flag(READ_GARGISH_SCROLL) || !state.flag(SUBMITTED_TO_DRAXINUSOM))) {
+            game.combat.provoke(npc);
+            say("The weaponsmith raises his weapon and attacks!");
+            return;
+        }
+        if ((npc.id == 187 && !state.flag(WEARING_AMULET_SUBMISSION)
+                || npc.id == 189 && !state.flag(READ_GARGISH_SCROLL)) && !game.combat.peacefulGargoyles()) {
+            for (var nearby : state.nearby(npc, 883, 30)) {
+                if (nearby instanceof Npc worker) {
+                    game.combat.provoke(worker);
+                }
+            }
+            say("The farmer calls for help!");
+            return;
+        }
         if (npc.map == WorldMap.GARGOYLE.id && npc.id != 191 && npc.id != 197 && !state.flag(READ_GARGISH_SCROLL)) {
             say("The words are unfamiliar. Perhaps Captain Johne knows this tongue.");
             return;
@@ -576,6 +591,18 @@ final class Towns extends Usecode.Session {
                         ask(yes -> {
                             if (yes) {
                                 mapPiece(id == 103 ? 4 : 5, price, 0);
+                            } else if (id == 103) {
+                                say("Please! Just a little food for the map?");
+                                ask(again -> {
+                                    if (again) {
+                                        mapPiece(4, price, 0);
+                                    } else {
+                                        state.karma(-10);
+                                        game.combat.provoke(speaker);
+                                        say("Ybarra lunges at thee, screaming for food!");
+                                        finish();
+                                    }
+                                });
                             } else {
                                 say("No deal.");
                             }

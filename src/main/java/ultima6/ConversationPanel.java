@@ -32,6 +32,7 @@ final class ConversationPanel implements Disposable {
     private final GameFrame frame;
     private final Label clock = GameFrame.headingLabel(skin, "");
     private final Label title = GameFrame.headingLabel(skin, "");
+    private final Label reward = label("", "hud18");
     private final Table panel = new Table();
     private final Table shortcuts = new Table();
     private final Label text = label("", "font24");
@@ -48,6 +49,10 @@ final class ConversationPanel implements Disposable {
         Table time = GameFrame.heading(skin, clock);
         time.setBounds(MAP_SCREEN_X, MAP_SCREEN_Y + MAP_VIEWPORT_DIM + 10, MAP_VIEWPORT_DIM, 52);
         stage.addActor(time);
+        reward.setBounds(MAP_SCREEN_X, 8, MAP_VIEWPORT_DIM, 48);
+        reward.setAlignment(Align.center);
+        reward.setColor(Color.GOLD);
+        stage.addActor(reward);
         Table heading = GameFrame.heading(skin, title);
         heading.setBounds(bounds.x, bounds.y + bounds.height + 10, bounds.width, 52);
         stage.addActor(heading);
@@ -75,6 +80,8 @@ final class ConversationPanel implements Disposable {
         keys.row();
         shortcut(keys, "1-9", "Choose topic");
         shortcut(keys, "Shift", "Click ally to talk");
+        keys.row();
+        shortcut(keys, "C", "Toggle combat");
         shortcuts.add(keys).growX();
         text.setWrap(true);
         text.setAlignment(Align.topLeft);
@@ -143,7 +150,7 @@ final class ConversationPanel implements Disposable {
     }
 
     void party(GameData world, ShapeArchive art) {
-        title.setText("Party");
+        title.setText(world.combat.enabled ? "Party   •   Combat" : "Party");
         panel.clearChildren();
         panel.add(new PartyOverview(skin, world.members, id -> portrait(art, id))).growX().minWidth(0).row();
         Table commands = new Table();
@@ -191,6 +198,10 @@ final class ConversationPanel implements Disposable {
 
     void notice(String message) {
         notice.setText(message);
+    }
+
+    void reward(String message) {
+        reward.setText(message);
     }
 
     void conversation(ShapeArchive art, Usecode.Session session) {

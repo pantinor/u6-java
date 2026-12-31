@@ -35,11 +35,11 @@ final class StatsDialog extends Dialog {
     }
 
     static int level(int experience) {
-        return 32 - Integer.numberOfLeadingZeros(Math.max(1, experience / 50));
+        return Progression.level(experience);
     }
 
     static int nextLevelXp(int level) {
-        return 100 << (level - 1);
+        return Progression.nextLevelXp(level);
     }
 
     private static final int CAPTION_WIDTH = 144, MAX_COLUMN_WIDTH = 150, COLUMN_GAP = 2;
@@ -149,7 +149,7 @@ final class StatsDialog extends Dialog {
             int level = level(xp);
             int next = nextLevelXp(level);
             int base = level == 1 ? 0 : nextLevelXp(level - 1);
-            boolean maxLevel = next > 999999;
+            boolean maxLevel = next > Progression.MAX_XP;
             ProgressBar bar = new ProgressBar(base, next, 1, false, barStyle);
             bar.setName("stats-xp-" + i);
             bar.setValue(maxLevel ? next : xp);

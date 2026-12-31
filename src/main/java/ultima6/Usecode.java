@@ -295,7 +295,7 @@ final class Usecode {
             return;
         }
         setFlag(id);
-        game.avatar.experience += experience;
+        game.progression.award(game.avatar, experience);
     }
 
     List<ObjectEntry> nearby(ObjectEntry source, int shape, int radius) {

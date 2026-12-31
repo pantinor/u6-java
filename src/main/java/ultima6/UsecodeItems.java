@@ -34,6 +34,15 @@ final class UsecodeItems {
         final String title, mantra;
         final int rune, stone, altar, face, learned, freed, meditation, str, dex, intel;
 
+        int trainingCost() {
+            return str + dex + intel;
+        }
+
+        int trainingRequired() {
+            // Humility requires three available points but takes none.
+            return trainingCost() == 0 ? 3 : trainingCost();
+        }
+
         Virtue(int rune, int stone, int altar, int face, String mantra, int learned, int freed,
                 int meditation, int str, int dex, int intel) {
             title = name();
@@ -84,7 +93,7 @@ final class UsecodeItems {
                     "Do you wish to meditate at this altar?");
             ask(yes -> {
                 if (yes) {
-                    say("Who will meditate?");
+                    say("Who will meditate? This shrine requires " + virtue.trainingRequired() + " training points.");
                     for (var member : game.members) {
                         if (member.hp > 0) {
                             add(member.name);
@@ -110,18 +119,12 @@ final class UsecodeItems {
         void respond(String name) {
             finish();
             var n = game.members.stream().filter(member -> member.name.equals(name)).findFirst().orElseThrow();
-            int cost = virtue.str + virtue.dex + virtue.intel;
-            if (n.training < (cost == 0 ? 3 : cost) || n.strength + virtue.str > 30
-                    || n.dexterity + virtue.dex > 30 || n.intelligence + virtue.intel > 30) {
-                say(name + " receives no enlightenment.");
+            int cost = virtue.trainingCost();
+            if (!Progression.train(n, virtue)) {
+                int required = virtue.trainingRequired();
+                say(n.training < required ? name + " needs " + required + " training points and has " + n.training + "."
+                        : name + " cannot train beyond 30 in an attribute.");
                 return;
-            }
-            n.training -= cost;
-            n.strength += virtue.str;
-            n.dexterity += virtue.dex;
-            n.intelligence += virtue.intel;
-            if (n.magic > 0) {
-                n.magic += virtue.intel;
             }
             if (!state.flag(virtue.meditation)) {
                 state.karma(10);
@@ -507,7 +510,7 @@ final class UsecodeItems {
 
     static boolean tool(int shape) {
         return switch (shape) {
-            case 616, 1252, 594, 625, 698, 662, 1203, 1204, 1205, 1206, 1207, 1208, 1209, 1210 ->
+            case 675, 827, 616, 1252, 594, 625, 698, 662, 1203, 1204, 1205, 1206, 1207, 1208, 1209, 1210 ->
                 true;
             default ->
                 false;
@@ -521,6 +524,25 @@ final class UsecodeItems {
         }
         var actions = new ItemInteraction(game);
         switch (tool.shapeIndex) {
+            case 675:
+                if (tool.frameIndex != 0 || target.shapeIndex != 675 || target.frameIndex != 10
+                        || target.currentChunk == null) {
+                    return "Choose a parrot on its perch.";
+                }
+                if (game.combat.spawn(target, 1263, 0, NpcSimulation.IN_COMBAT, true) == null) {
+                    return "No room.";
+                }
+                actions.change(target, 675, 21);
+                return "Squawk! The parrot attacks!";
+            case 827:
+                if (!(target instanceof NpcLoader.Npc patient) || !game.members.contains(patient)
+                        || patient.hp < 0 || patient.hp >= patient.strength) {
+                    return "Choose a wounded companion.";
+                }
+                patient.hp = Math.min(patient.strength, patient.hp + 5);
+                game.inventory.consumeOne(tool);
+                game.combat.partyChanged = true;
+                return patient.name + " is bandaged.";
             case 1203, 1204, 1205, 1206, 1207, 1208, 1209, 1210:
                 if (target.shapeIndex != 944 || target.currentChunk == null
                         || game.usecode.nearest(target, 825, 1) == null) {
@@ -596,7 +618,7 @@ final class UsecodeItems {
 
     static boolean usable(int shape) {
         return switch (shape) {
-            case 1161, 1162, 1267, 1212, 1135, 760, 1165, 1256, 729 ->
+            case 888, 1161, 1162, 1267, 1212, 1135, 760, 1165, 1256, 729 ->
                 true;
             default ->
                 false;
@@ -637,9 +659,26 @@ final class UsecodeItems {
                 return "You light a campfire.";
             case 1256:
                 return game.eggs.randomizeBooks(game.avatar) ? "Two unusual books appear among the shelves." : "The quill is still.";
+            case 888:
+                if (game.combat.random.nextInt(10) >= 8) {
+                    return "The horn sounds. Nothing stirs.";
+                }
+                var origin = new ObjectEntry(888, 0);
+                origin.x = 1462 + game.combat.random.nextInt(21);
+                origin.y = 1636 + game.combat.random.nextInt(21);
+                var serpent = game.combat.spawn(origin, 1226, 0, NpcSimulation.IN_COMBAT, true);
+                if (serpent == null) {
+                    return "The horn sounds. Nothing stirs.";
+                }
+                serpent.temporary = true;
+                return "A silver serpent answers the horn!";
             case 729:
                 if (item.frameIndex != 1) {
                     return "A cloudy crystal ball.";
+                }
+                if (game.combat.random.nextInt(5) == 2) {
+                    game.combat.resolver.damage(null, game.avatar, 1, Equipment.Damage.MAGIC.id);
+                    return "The crystal shocks thee!";
                 }
                 for (Virtue v : Virtue.values()) {
                     if (!game.usecode.flag(v.freed)) {

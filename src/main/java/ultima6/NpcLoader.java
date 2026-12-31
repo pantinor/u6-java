@@ -32,6 +32,7 @@ final class NpcLoader {
 
     static List<Npc> create(WorldMap map) {
         var npcs = NpcData.create();
+        npcs.forEach(Progression::initializeMagic);
         // teleportCastle.uc resumes these schedules at 9 AM before residents are placed.
         if (map == WorldMap.BRITANNIA) {
             for (int id : new int[]{35, 139, 148}) {
@@ -54,6 +55,7 @@ final class NpcLoader {
     static void populateResidents(GameData game) throws IOException {
         for (Npc npc : game.npcs) {
             if (game.members.contains(npc) || !npc.used || npc.map != game.worldMap.id
+                    || npc.id == 76 && game.usecode.flag(Usecode.MICHAEL_CAPTURED)
                     || npc.hp < -(npc.strength / 3) || npc.shapeIndex == 0) {
                 continue;
             }

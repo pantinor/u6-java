@@ -39,7 +39,7 @@ final class ItemInteraction {
         if (loot) {
             return Action.TAKE;
         }
-        if (UsecodeItems.tool(item.shapeIndex)) {
+        if (UsecodeItems.tool(item.shapeIndex) && (item.shapeIndex != 675 || item.frameIndex == 0)) {
             boolean equip = item.shapeIndex == 594
                     || item.shapeIndex == 662 && item != game.avatar.equipped(Equipment.Slot.HAND);
             if (explicit || !equip) {
@@ -98,6 +98,14 @@ final class ItemInteraction {
     String examine(ObjectEntry item) {
         var info = game.records.get(item.shapeIndex);
         String text = ItemNames.name(item);
+        if (item.corpse) {
+            if (!game.inventory.reachable(item)) {
+                return text + "    Double-click to approach and search.";
+            }
+            int count = game.inventory.loot(item, "").size();
+            return text + (count == 0 ? "    Empty" : "    " + count + (count == 1 ? " item" : " items")
+                    + "    Double-click to search.");
+        }
         if (info.damage >= 0) {
             text += "   Damage " + info.damage;
         }
@@ -128,7 +136,7 @@ final class ItemInteraction {
     }
 
     int rest(ObjectEntry item) {
-        if (!bed(item) || !game.inventory.reachable(item)) {
+        if (game.combat.threatened() || !bed(item) || !game.inventory.reachable(item)) {
             return 0;
         }
         game.simulation.advanceMinutes(60, true);

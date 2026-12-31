@@ -139,11 +139,14 @@ final class InventoryDialog extends Dialog {
         hover.setVisible(false);
         search = new TextField("", skin, "default-16");
         search.setName("inventory-search");
-        search.setMessageText("Search items");
+        search.setMessageText(openContainer == null ? "Search items" : "Search inventory and loot");
         search.addListener(new ChangeListener() {
             @Override
             public void changed(ChangeEvent event, Actor actor) {
                 scroll.setScrollY(0);
+                if (containerScroll != null) {
+                    containerScroll.setScrollY(0);
+                }
                 refresh();
             }
         });
@@ -411,8 +414,10 @@ final class InventoryDialog extends Dialog {
         if (dragged != null) {
             return;
         }
-        int taken = inventory.takeAll(openContainer, distribute ? party : List.of(inventory.holder));
-        status.setText("Taken " + taken + "   •   Remaining " + openContainer.contents.size());
+        int taken = inventory.takeAll(openContainer, distribute ? party : List.of(inventory.holder), search.getText());
+        int left = inventory.loot(openContainer, search.getText()).size();
+        status.setText("Taken " + taken + "    Remaining " + left
+                + (left > 0 && taken == 0 ? "    Check weight and reach." : ""));
         refresh();
     }
 
@@ -539,12 +544,17 @@ final class InventoryDialog extends Dialog {
         carryingTarget.setText((folder != null ? ItemNames.name(folder) : entireParty ? "Entire Party" : "Carried")
                 + "   •   " + items.size() + " items");
         grid(list, items, false);
+        List<ObjectEntry> loot = openContainer == null ? List.of() : inventory.loot(openContainer, query);
         if (openContainer != null) {
-            grid(containerItems, new ArrayList<>(openContainer.contents), true);
+            containerTarget.setText(ItemNames.name(openContainer) + " (" + loot.size() + ")");
+            grid(containerItems, loot, true);
         }
         buildSlots();
-        if (!rows.containsKey(selected) || !query.isEmpty() && !items.contains(selected)) {
+        if (!rows.containsKey(selected)) {
             selected = items.isEmpty() ? null : items.get(0);
+            if (!loot.isEmpty() && !query.isEmpty()) {
+                selected = loot.getFirst();
+            }
         }
         armor.setText("Armor  " + inventory.armorProtection());
         artwork.showArtwork(inventory.holder);
@@ -561,7 +571,7 @@ final class InventoryDialog extends Dialog {
         table.clearChildren();
         table.top().left();
         if (items.isEmpty()) {
-            table.add(new Label(loot ? "Empty" : "No items", skin)).pad(12);
+            table.add(new Label(!search.getText().isBlank() ? "No matches" : loot ? "Empty" : "No items", skin)).pad(12);
         }
         int index = 0;
         for (ObjectEntry item : items) {
@@ -893,7 +903,8 @@ final class InventoryDialog extends Dialog {
         ItemInteraction.Action action = action(item, loot);
         switch (action) {
             case TAKE:
-                result(inventory.take(item));
+                String error = inventory.take(item);
+                result(error == null ? ItemNames.name(inventory.holder) + " took " + ItemNames.name(item) + "." : error);
                 return;
             case CONTAINER:
                 folder = folder == item ? null : item;

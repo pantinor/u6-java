@@ -54,12 +54,12 @@ public class Ultima6 extends Game {
         buffer = new Pixmap(GameData.WIDTH, GameData.HEIGHT, Pixmap.Format.RGBA8888);
         rgba = buffer.getPixels().order(ByteOrder.BIG_ENDIAN).asIntBuffer();
         mapTexture = new Texture(buffer);
-        cinematic(Intro.Part.OPENING);
+        menu();
     }
 
-    void cinematic(Intro.Part part) {
+    void cinematic() {
         try {
-            replaceScreen(new IntroScreen(this, part, new IntroArt()), null);
+            replaceScreen(new IntroScreen(this, new IntroArt()), null);
         } catch (IOException failure) {
             Gdx.app.error("Ultima6", "Cannot load static/intro.dat", failure);
             menu();
@@ -93,7 +93,7 @@ public class Ultima6 extends Game {
             }
             if (backdrop == null) {
                 // Keep only the rendered castle, never a live game behind the menu.
-                try (var preview = GameDataLoader.newGame(art, false)) {
+                try (var preview = GameDataLoader.load(art, WorldMap.BRITANNIA)) {
                     renderMap(preview, false);
                     backdrop = new Texture(buffer);
                 }

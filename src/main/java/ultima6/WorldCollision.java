@@ -123,7 +123,14 @@ final class WorldCollision {
     }
 
     private boolean clearReach(int endX, int endY, int lift, ObjectEntry ignore, boolean mounted) {
-        var actor = game.avatar;
+        return clearLine(game.avatar, endX, endY, lift, ignore, mounted, GRAB_RANGE);
+    }
+
+    boolean clearShot(Npc actor, Npc target) {
+        return clearLine(actor, target.x, target.y, target.z, target, false, 32);
+    }
+
+    private boolean clearLine(Npc actor, int endX, int endY, int lift, ObjectEntry ignore, boolean mounted, int range) {
         if (actor.currentChunk == null || !inside(endX, endY) || lift < 0 || Math.abs(actor.z - lift) > GRAB_RANGE) {
             return false;
         }
@@ -133,7 +140,7 @@ final class WorldCollision {
         int z = actor.z + body.actorHeight() - 1;
         int dx = endX - x, dy = endY - y, dz = lift - z;
         int distance = Math.max(Math.abs(dx), Math.abs(dy));
-        if (distance > GRAB_RANGE) {
+        if (distance > range) {
             return false;
         }
         int steps = Math.max(distance, Math.abs(dz));
@@ -213,6 +220,11 @@ final class WorldCollision {
         for (Npc n : game.npcs) {
             if (n != actor && n.currentChunk != null && n.map == game.worldMap.id && !n.hidden
                     && (actor != game.avatar || !game.members.contains(n))) {
+                map.occupy(n.x, n.y, n.z);
+            }
+        }
+        for (Npc n : game.combat.creatures) {
+            if (n != actor && n.map == game.worldMap.id && n.currentChunk != null) {
                 map.occupy(n.x, n.y, n.z);
             }
         }

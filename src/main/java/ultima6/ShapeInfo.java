@@ -98,7 +98,8 @@ final class ShapeInfo {
 
     private static final Set<Integer> USECODE_EVENTS = Set.of(637, 1164, 1177, 1234, 1247, 1260, 1261, 1262);
     private static final Set<Integer> MOUNTAIN_TOPS = Set.of(1170);
-    private static final Map<Integer, Integer> MONSTER_FOOD = Map.of(1176, 9, 1193, 23);
+    private static final Map<Integer, Integer> MONSTER_FOOD = Map.of(
+            498, 10, 500, 9, 502, 14, 509, 12, 727, 23, 811, 9, 970, 8, 1176, 9, 1193, 23);
     private static final ActorFlags NO_FLAGS = new ActorFlags(false, false, false, false, false, false, false, false);
     private static final ActorFlags INVISIBLE = new ActorFlags(false, false, false, false, true, false, false, false);
     private static final Map<Integer, ActorFlags> ACTORS = Map.ofEntries(

@@ -35,7 +35,9 @@ public class SimulationTest {
     }
 
     private GameData castle() throws IOException {
-        var game = GameDataLoader.newGame(art, false);
+        // Test normal formation and schedules outside the opening battle.
+        var game = GameDataLoader.load(art, WorldMap.BRITANNIA);
+        game.inventory.castleStart();
         sessions.add(game.simulation);
         return game;
     }

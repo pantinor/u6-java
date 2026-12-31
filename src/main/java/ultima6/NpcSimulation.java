@@ -97,7 +97,7 @@ final class NpcSimulation implements AutoCloseable {
     private void schedules(boolean skip) {
         for (State s : states) {
             Npc n = s.actor;
-            if (n.currentChunk == null || n.timetable.isEmpty() || game.members.contains(n) || n.hp <= 0) {
+            if (n.currentChunk == null || game.combat.busy(n) || n.timetable.isEmpty() || game.members.contains(n) || n.hp <= 0) {
                 continue;
             }
             ScheduleEntry entry = NpcLoader.scheduleAt(n, minute);
@@ -148,9 +148,10 @@ final class NpcSimulation implements AutoCloseable {
             return dirty;
         }
         tick %= STEP_SECONDS;
+        dirty |= game.combat.tick();
         for (State s : states) {
             Npc n = s.actor;
-            if (n.currentChunk == null || n.hidden || n.hp <= 0) {
+            if (n.currentChunk == null || n.hidden || game.combat.busy(n) || n.hp <= 0) {
                 s.cancelPath();
                 continue;
             }
@@ -366,7 +367,7 @@ final class NpcSimulation implements AutoCloseable {
             }
             s.pending = null;
             Npc n = s.actor;
-            if (n.currentChunk == null || n.hidden || n.hp <= 0 || n == conversationTarget
+            if (n.currentChunk == null || n.hidden || game.combat.busy(n) || n.hp <= 0 || n == conversationTarget
                     || n.x != r.startX || n.y != r.startY || n.z != r.startZ
                     || r.follower != game.members.contains(n)) {
                 continue;
@@ -412,6 +413,14 @@ final class NpcSimulation implements AutoCloseable {
             }
         }
         return false;
+    }
+
+    void resume(Npc actor) {
+        var state = states[actor.id];
+        release(state);
+        state.daily = null;
+        actor.schedule = LOITER;
+        schedules(false);
     }
 
     boolean scriptedSchedule(int id, int x, int y, int z, int schedule) {
@@ -735,6 +744,9 @@ final class NpcSimulation implements AutoCloseable {
     void follow(int previousX, int previousY) {
         for (int i = 1; i < game.members.size(); i++) {
             Npc n = game.members.get(i);
+            if (game.combat.busy(n) || n.hp <= 0) {
+                continue;
+            }
             if (n.x == game.avatar.x && n.y == game.avatar.y) {
                 states[n.id].cancelPath();
                 game.place(n, previousX, previousY, game.collision.lift(previousX, previousY, n.z));
@@ -748,6 +760,9 @@ final class NpcSimulation implements AutoCloseable {
         boolean changed = false;
         for (int i = 1; i < game.members.size(); i++) {
             State s = states[game.members.get(i).id];
+            if (game.combat.busy(s.actor) || s.actor.hp <= 0) {
+                continue;
+            }
             if (distance(s.actor, game.avatar.x, game.avatar.y) > FORMATION[i - 1][1] + 1) {
                 changed |= followStep(s, i);
             } else {

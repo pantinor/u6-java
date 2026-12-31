@@ -4,10 +4,6 @@ import java.util.List;
 
 final class Intro {
 
-    enum Part {
-        OPENING, RESCUE
-    }
-
     enum Shot {
         CLOCK, ROOM, TV, WIND, STORM, FLASH, FOREST, CIRCLE, ORB, GATE, SINK,
         PLAIN, FOG, CROWD, CLAWS, BONDS, ALTAR, BOOK, BLADE, DARK, GLOW, BOLT, RESCUE,
@@ -21,7 +17,7 @@ final class Intro {
         }
     }
 
-    private static final List<Page> OPENING = List.of(
+    private static final List<Page> PAGES = List.of(
             new Page(Shot.CLOCK, "Upon your world, five seasons have passed since your triumphant homecoming from Britannia."),
             new Page(Shot.ROOM, "You have traded the Avatar's life of peril and adventure for the lonely serenity of a world at peace."),
             new Page(Shot.TV, "But television supermen cannot take the place of friends who died at your side!"),
@@ -33,9 +29,7 @@ final class Intro {
             new Page(Shot.ORB, "Wondering, you pick it up..."),
             new Page(Shot.GATE, "Exultant memories wash over you as you clutch the stone. When you last saw an orb such as this, it was cast down by Lord British to banish the tyrant Blackthorn!"),
             new Page(Shot.GATE, "But your joy soon gives way to apprehension. The gate to Britannia has always been blue... as blue as the morning sky."),
-            new Page(Shot.SINK, "Abruptly, the portal quivers and begins to sink into the ground. Its crimson light wanes! Desperation makes the decision an easy one."));
-
-    private static final List<Page> RESCUE = List.of(
+            new Page(Shot.SINK, "Abruptly, the portal quivers and begins to sink into the ground. Its crimson light wanes! Desperation makes the decision an easy one."),
             new Page(Shot.PLAIN, "Dazed, you emerge from the portal to find yourself standing on a desolate plain. Nearby rests a massive rune-struck altar, shrouded in moonlit fog."),
             new Page(Shot.FOG, "At first the plain is still. Then a hundred voices raise a slow, deathlike song, drawing closer and closer with each passing moment. You are seized by an urge to run..."),
             new Page(Shot.CROWD, "...but you have no place to go."),
@@ -56,19 +50,14 @@ final class Intro {
             new Page(Shot.ESCAPE, "...but not rapidly enough."),
             new Page(Shot.EMBERS, "From the mob's vanguard, three of the abominations scramble towards the gate. Driven by fury, the creatures hurl their bodies into the portal's last handspan of light!"));
 
-    private final List<Page> pages;
     private int current;
 
-    Intro(Part part) {
-        pages = part == Part.OPENING ? OPENING : RESCUE;
-    }
-
     Page page() {
-        return pages.get(current);
+        return PAGES.get(current);
     }
 
     boolean advance() {
-        if (current + 1 == pages.size()) {
+        if (current + 1 == PAGES.size()) {
             return false;
         }
         current++;

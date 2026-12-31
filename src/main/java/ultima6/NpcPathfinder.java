@@ -61,6 +61,15 @@ final class NpcPathfinder {
         return directions;
     }
 
+    static Direction pursuit(GameData game, NpcLoader.Npc actor, NpcLoader.Npc target) {
+        var path = search(actor.x, actor.y, actor.z, target.x, target.y, 1, 256,
+                game.collision.snapshot(actor)::walkingLift);
+        if (path == null || path.isEmpty()) {
+            return null;
+        }
+        return Direction.direction(path.getFirst().x - actor.x, path.getFirst().y - actor.y);
+    }
+
     static List<PathStep> calculate(NavigationMap map, NpcTaskExecutor.Request r) {
         var path = search(r.startX, r.startY, r.startZ, r.goalX, r.goalY, r.tolerance,
                 r.follower ? 256 : MAX_NODES, map::walkingLift);

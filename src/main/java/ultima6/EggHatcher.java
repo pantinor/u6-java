@@ -1,5 +1,6 @@
 package ultima6;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
@@ -43,7 +44,7 @@ final class EggHatcher {
                     if (o.egg == null || spent.contains(o)) {
                         continue;
                     }
-                    if (arrival && (o.egg.type() != 5 || o.egg.criteria() != 0)) {
+                    if (arrival && (o.egg.type() != 5 && o.egg.type() != 1 || o.egg.criteria() != 0)) {
                         continue;
                     }
                     if (triggered(o, oldX, oldY, oldZ)) {
@@ -52,6 +53,8 @@ final class EggHatcher {
                 }
             }
         }
+        // Wake scripts must see creatures from the same movement event.
+        matches.sort(java.util.Comparator.comparingInt(o -> o.egg.type() == 1 ? 0 : 1));
         for (var o : matches) {
             var egg = o.egg;
             int bits = egg.typeWord;
@@ -68,6 +71,10 @@ final class EggHatcher {
             boolean moved = egg.type() == 7 || egg.type() == 11;
             if (moved) {
                 if (!teleport(o)) {
+                    continue;
+                }
+            } else if (egg.type() == 1) {
+                if (!game.combat.hatch(o)) {
                     continue;
                 }
             } else if (egg.type() == 5) {
@@ -254,6 +261,21 @@ final class EggHatcher {
         return true;
     }
 
+    // Exult stores named usecode in a type 4 IREG special, often with a trailing NUL.
+    private static String functionName(ObjectEntry source) {
+        for (var special : source.specials) {
+            if (special.type != 4) {
+                continue;
+            }
+            int length = 0;
+            while (length < special.data.length && special.data[length] != 0) {
+                length++;
+            }
+            return new String(special.data, 0, length, StandardCharsets.US_ASCII);
+        }
+        return "";
+    }
+
     String trigger(ObjectEntry source) {
         int function = source.egg.data2;
         int hour = game.simulation.gameMinutes() / 60 % 24;
@@ -288,6 +310,63 @@ final class EggHatcher {
                     }
                 });
                 return "";
+            case 3006:
+                boolean pirates = source.quality == 1;
+                if (!(pirates && hour <= 3 || source.quality == 0 && hour >= 21)) {
+                    return null;
+                }
+                return game.combat.brawl(pirates) ? "A tavern brawl breaks out!" : null;
+            case 3007:
+                return game.combat.ambush(528, 105) ? "The dead rise against thee!" : null;
+            case 3022:
+                if (state.flag(MICHAEL_CAPTURED) || !near(76, source, 31)) {
+                    return null;
+                }
+                if (!state.flag(FAILED_QUENTON_QUEST) && !(game.members.contains(game.npcs.get(101))
+                        && (state.flag(MARNEY_SAVED) || state.flag(MARNEY_GONE)))) {
+                    return null;
+                }
+                game.combat.provoke(game.npcs.get(76));
+                spent.add(source);
+                return "Michael draws his weapon!";
+            case 3025:
+                if (!near(148, source, 31)) {
+                    return null;
+                }
+                game.npcs.get(148).scriptFlags.set(35);
+                game.combat.provoke(game.npcs.get(148));
+                spent.add(source);
+                return "Lord British cries, \"My fork!\"";
+            case 3029:
+                return game.combat.ambush(504, -1) ? "The dragons awaken!" : null;
+            case 0:
+            case 3040:
+                // The named function creates one actor. Its numeric variant creates a group.
+                if (function == 0 && !functionName(source).equals("createWinglessGargoyle")) {
+                    return null;
+                }
+                boolean hostile = !game.combat.peacefulGargoyles();
+                int schedule = switch (source.quality) {
+                    case 1 ->
+                        NpcSimulation.FARM;
+                    case 2 ->
+                        NpcSimulation.WANDER;
+                    case 3 ->
+                        NpcSimulation.PATROL;
+                    default ->
+                        NpcSimulation.LOITER;
+                };
+                int count = function == 0 ? 1 : 2 + game.combat.random.nextInt(4);
+                int spawned = 0;
+                for (int i = 0; i < count; i++) {
+                    if (game.combat.spawn(source, 883, 0, schedule, hostile) != null) {
+                        spawned++;
+                    }
+                }
+                if (spawned == 0) {
+                    return null;
+                }
+                return hostile ? "Gargoyles attack!" : "Gargoyles approach peacefully.";
             case 3002:
                 sim.startCaravan();
                 return "";
@@ -308,7 +387,7 @@ final class EggHatcher {
                     return null;
                 }
                 spent.add(source);
-                game.avatar.experience += 30;
+                game.progression.award(game.avatar, 30);
                 state.karma(10);
                 return "You leave daffodils in remembrance.";
             case 3001: // trinsic_time.uc uses the older binding for TrinsicSched.
@@ -399,7 +478,7 @@ final class EggHatcher {
                     return null;
                 }
                 new ItemInteraction(game).change(door, 270, 12);
-                game.avatar.experience += 50;
+                game.progression.award(game.avatar, 50);
                 spent.add(source);
                 return "We have the rune. Let's go.";
             case 3023:
@@ -413,7 +492,13 @@ final class EggHatcher {
             case 3024:
                 return !state.flag(INTRO) && near(139, source, 16) ? "The palace guards sound their trumpets." : null;
             case 3026:
-                game.npcs.get(148).scriptFlags.clear(35);
+                var british = game.npcs.get(148);
+                if (!british.scriptFlags.get(35)) {
+                    return null;
+                }
+                british.scriptFlags.clear(35);
+                game.combat.calm(british);
+                spent.add(source);
                 return "";
             case 3027:
                 if (state.flag(INTRO) || state.pendingConversation != null) {
@@ -464,12 +549,13 @@ final class EggHatcher {
                 game.teleport(0x187, 0xa0c);
                 return "Aren't you forgetting something, Sherry?";
             case 3043:
-                var volcano = state.nearest(source, 1177, 31);
-                if (volcano == null) {
+                var volcanoes = state.nearby(source, 1177, 31);
+                if (volcanoes.isEmpty()) {
                     return null;
                 }
-                int roll = ThreadLocalRandom.current().nextInt(100);
+                int roll = game.combat.random.nextInt(100);
                 if (roll < 24) {
+                    game.combat.erupt(volcanoes.get(game.combat.random.nextInt(volcanoes.size())));
                     return "The volcano erupts!";
                 }
                 return roll < 70 ? "Smoke rises from the volcano." : "";

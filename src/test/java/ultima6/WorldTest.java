@@ -68,8 +68,9 @@ public class WorldTest {
         int[] pixels = new int[GameData.WIDTH * GameData.HEIGHT];
         var avatar = game.avatar;
         assertAvatarVisible(game, pixels);
-        // Isolate scenery from legitimate overlap with other party members.
+        // Isolate scenery from legitimate overlap with other actors.
         for (var member : game.members) if (member != avatar) member.hidden = true;
+        for (var creature : game.combat.creatures) creature.hidden = true;
         for (int y : new int[]{1070, 1069, 1068, 1067, 1112, 1116}) {
             game.place(avatar, 935, y, game.collision.lift(935, y));
             for (int facing = 0; facing < 64; facing += 16) {
@@ -112,7 +113,7 @@ public class WorldTest {
             int[] after = new int[before.length];
             world.renderer.render(before, false);
             // Blonde Avatar with automatic roof cutoffs and palette transforms.
-            assertEquals(Arrays.hashCode(before), house ? 817159169 : 1088649217);
+            assertEquals(Arrays.hashCode(before), house ? 817159169 : -1736288255);
             assertEquals(world.avatar.x, house ? 891 : 935);
             assertEquals(world.avatar.y, house ? 153 : 1071);
             assertTrue(movement.move(1, 0));
@@ -158,18 +159,22 @@ public class WorldTest {
     }
 
     @Test
-    public void cinematicChaptersAreIndependent() {
-        for (var part : Intro.Part.values()) {
-            var intro = new Intro(part);
-            int count = 0;
-            do {
-                assertFalse(intro.page().text().isBlank());
-                assertTrue(intro.page().duration() > 0);
-                count++;
-            } while (intro.advance());
-            assertEquals(count, part == Intro.Part.OPENING ? 12 : 19);
-            assertFalse(intro.advance());
-        }
+    public void introductionPlaysThroughTheRescueAndRestartsFromTheBeginning() {
+        var intro = new Intro();
+        var shots = new java.util.ArrayList<Intro.Shot>();
+        do {
+            assertFalse(intro.page().text().isBlank());
+            assertTrue(intro.page().duration() > 0);
+            shots.add(intro.page().shot());
+        } while (intro.advance());
+        assertEquals(shots.size(), 31);
+        assertEquals(shots.getFirst(), Intro.Shot.CLOCK);
+        assertEquals(shots.get(11), Intro.Shot.SINK);
+        assertEquals(shots.get(12), Intro.Shot.PLAIN);
+        assertTrue(shots.contains(Intro.Shot.RESCUE));
+        assertEquals(shots.getLast(), Intro.Shot.EMBERS);
+        assertFalse(intro.advance());
+        assertEquals(new Intro().page().shot(), Intro.Shot.CLOCK);
     }
 
     @Test

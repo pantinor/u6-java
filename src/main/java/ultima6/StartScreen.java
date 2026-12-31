@@ -246,7 +246,7 @@ final class StartScreen extends ScreenAdapter {
                     : enter || pressed(Keys.SPACE) ? selected : click ? row : -1;
             switch (choice) {
                 case 0 ->
-                    app.cinematic(Intro.Part.RESCUE);
+                    app.cinematic();
                 case 1 ->
                     naming(true);
                 case 2 ->

@@ -55,17 +55,42 @@ The JSON eggHandler field checks for a matching Java switch case in a candidate 
 | 3008, 3017–3021, 3024, 3026, 3028, 3041–3042, 3044, 3046 | Companion, castle, rune, book and quest events, some limited to notices or flag changes |
 | 3030–3031, 3033–3035, 3037–3039, 3045 | Wrong, Sutek, Control, cube clue and Tomb of Kings puzzles |
 | 3027 | Chuckles warns about the shortcut. The original punishment is omitted |
-| 3043 | Volcano notices only. Damage and visual effects remain open |
+| 3006 | Timed, nonlethal brawls in Jhelom from 21:00 and Buccaneer's Den from midnight through 03:59 |
+| 3007, 3029 | Wake nearby skeletons and Morgoth, or dragons |
+| 3022 | Michael attacks after the docks outcome. Renthar can take him into custody |
+| 3025, 3026 | Lord British attacks over his fork and resumes his schedule at the calm trigger |
+| 0 with named function `createWinglessGargoyle` | One Gargoyle per trigger, including the three single-use throne room eggs |
+| 3040 | Wingless Gargoyle group, with hostility determined by Beh Lem, the amulet and submission |
+| 3043 | A nearby volcano can smoke or erupt. Fire damage falls with distance out to six tiles |
 | 3047–3049, 3051 | Guardians, lenses and Vortex readiness |
 
 ### Open bindings
 
-- Type 5 eggs in the packaged maps also reference 0, 1722, 1724, 3015, 3331 and 3334. Identify their intended behavior before assigning handlers. Zero may be a placeholder.
-- The opening and rescue run separately. Dungeon eggs 3335 and 3336 have no direct dispatch. The gypsy sequence remains open.
-- Ship creation (3009) and Gargoyle spawning (3040) are deferred. The player initiates the Codex return through the cube instead of direct egg dispatch for 3059.
-- Combat is deferred. This includes 3006, 3007, 3022, 3025 and 3029, plus creature spawning and damage.
+- Type 5 eggs also reference 1722, 1724, 3015, 3331 and 3334. A zero function number can refer to a name in a type 4 IREG special. Unrecognized names and unnamed zero bindings are ignored.
+- The Introduction menu option plays the opening and rescue in one sequence. Dungeon eggs 3335 and 3336 have no direct dispatch. The gypsy sequence remains open.
+- Ship creation (3009) remains open. The player initiates the Codex return through the cube instead of direct egg dispatch for 3059.
+
+### Combat implementation
+
+The castle start evaluates arrival eggs after placing the party and supplying the opening inventory. Each named Gargoyle egg supplies its own position. The screen waits for a target, movement or Space before advancing the simulation. The enemies use normal combat and loot rules. Defeating the last pursuer returns the player to conversation controls if no other threats remain. The menu preview loads the map without evaluating the encounter.
+
+Type 1 eggs decode the Exult count, alignment, schedule and both shape encodings. They hatch before attack scripts on the same step. Spawned actors occupy map tiles separately from the numbered NPC roster. Type 5 function 3040 has a direct test because no matching trigger was found in the four packaged maps.
+
+Combat runs every 200 ms. U7-style opposed rolls, strength and weapon rolls, equipment protection, damage immunities and status effects use the existing actor and shape data. Damage resolves when fired. Missile travel is visual. Companions choose targets according to their stats settings. The Avatar controls movement and can select a specific target. The killer earns XP and defeated opponents leave loot unless they had none. Downed party members remain available for bandaging.
+
+Combat also affects the horn, gavel, crystal ball, Chaos Sword, Amulet of Submission, Ybarra's chart negotiation and Gargoyle greetings. The Java handlers simplify script timing, dialogue, brawl choreography and special effects. Full spell usecode, special creature locomotion, arbitrary NPC faction battles, audio and exact balance parity remain open. Recovery at the castle and five HP per bandage are port choices.
+
+### Phase 8 — Progression and loot
+
+Progression handles all XP gains. Nuvie's U6 actor_hit routine awards the killing attacker one quarter of the sum of base strength, dexterity, intelligence, HP, damage and the monster's XP bonus, rounded down. Mapped species use the resulting U6 values. For creatures without a direct counterpart, the port substitutes strength for base HP and omits the bonus. The party does not split XP. Poison retains the original attacker. Environmental deaths, captures and attacking peaceful actors give no reward. Quest scripts retain their own reward amounts. The karma meter is separate.
+
+The mod uses Exult's level curve and training system. Levels start at 1 with thresholds of 100, 200, 400, 800 and so on. XP caps at 999,999 and training at 255. Each newly crossed threshold grants three points. Starting roster XP grants no retroactive points. Shrine training respects the 30-point attribute cap. Health follows strength to preserve the port's combat scale. The Avatar starts with twice intelligence in mana capacity, Jaana with full intelligence and Iolo, Blaine and Gwenno with half. These roster assignments are port choices. Training preserves existing wounds and spent mana.
+
+Monster equipment rolls once at spawn. Defeat transfers the original items to a body or the ground, omitting weightless innate attacks. Body art and food use the Black Gate defaults with U6 overrides. The inventory search includes unlocked bags on the body. Bulk transfers check weight, reach and current ownership again before moving each item.
 
 ## Verification
+
+CombatTest covers an encounter from the first dungeon archive, type 1 hatching, simulation ticks, equipment, walls, missiles, status expiry, loot, scripted hostility, capture, brawls, volcano damage and recovery. For a desktop check, ready a weapon, enter combat, click a hostile creature and verify its HP on hover. Move behind a wall to interrupt ranged fire. Loot a body with a double-click, then turn combat off before talking to a townsperson.
 
 Run `mvn clean package`. UsecodeTest earns the eight runes and mantras through conversations and map objects, frees the shrines, obtains the lenses and checks both Codex decisions. It invokes sessions directly and moves the party between locations. This leaves travel, timing and manual discovery to playtesting. Focused tests also use seeded prerequisites to isolate inventory, trading, crafting, scheduling and quest outcomes.
 

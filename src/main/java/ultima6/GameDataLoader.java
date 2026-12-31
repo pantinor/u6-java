@@ -19,6 +19,8 @@ final class GameDataLoader {
         GameData game = load(art, house ? WorldMap.DUNGEONS_1 : WorldMap.BRITANNIA);
         if (!house) {
             game.inventory.castleStart();
+            game.eggs.arrived();
+            game.combat.beginOpening();
         }
         return game;
     }

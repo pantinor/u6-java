@@ -122,7 +122,8 @@ final class Inventory {
         if (outer instanceof Npc) {
             return game.members.contains(outer);
         }
-        return !outer.hidden && game.collision.canReach(outer);
+        return !outer.hidden && outer.currentChunk != null && outer.currentChunk == game.chunkAt(outer.x, outer.y)
+                && game.collision.canReach(outer);
     }
 
     String grabError(ObjectEntry item) {
@@ -135,7 +136,8 @@ final class Inventory {
         if (locked(item.owner)) {
             return "The chest is locked.";
         }
-        if (!(root(item) instanceof Npc) && weight(item) > capacity(game.avatar)) {
+        ObjectEntry source = root(item);
+        if (!(source instanceof Npc) && !source.corpse && weight(item) > capacity(game.avatar)) {
             return "Too heavy to lift.";
         }
         return null;
@@ -159,6 +161,11 @@ final class Inventory {
 
     // Validate both ends before changing either ownership tree.
     String transfer(ObjectEntry item, ObjectEntry destination, Equipment.Slot slot) {
+        if (slot != Equipment.Slot.NECK || destination != game.avatar) {
+            if (boundAmulet(item)) {
+                return "The amulet burns and refuses to come off!";
+            }
+        }
         String error = storageError(item, destination);
         if (error != null) {
             return error;
@@ -203,6 +210,9 @@ final class Inventory {
             }
         }
         ObjectEntry holder = root(destination);
+        if (root(item).corpse && holder instanceof Npc n && n.hp <= 0) {
+            return "Choose a conscious party member.";
+        }
         if (holder instanceof Npc && holder != root(item)
                 && weight(holder) + weight(item) > capacity(holder)) {
             return "Too heavy to carry.";
@@ -219,7 +229,19 @@ final class Inventory {
         return false;
     }
 
+    private boolean boundAmulet(ObjectEntry item) {
+        if (item.shapeIndex != 1234 || item.owner != game.avatar || item.inventorySlot != Equipment.Slot.NECK.id
+                || !game.usecode.flag(Usecode.SUBMITTED_TO_DRAXINUSOM)) {
+            return false;
+        }
+        game.combat.resolver.damage(null, game.avatar, 5, Equipment.Damage.FIRE.id);
+        return true;
+    }
+
     String drop(ObjectEntry item, int x, int y) {
+        if (boundAmulet(item)) {
+            return "The amulet burns and refuses to come off!";
+        }
         String error = grabError(item);
         if (error != null) {
             return error;
@@ -254,6 +276,8 @@ final class Inventory {
         if (--item.quantity == 0) {
             detach(item);
             item.hidden = true;
+        } else if (record(item).getShapeClass() == Shapes.ShapeClass.QUANTITY) {
+            item.quality = (item.quality & 128) | item.quantity;
         }
     }
 
@@ -332,14 +356,37 @@ final class Inventory {
         return error.isEmpty() ? null : error;
     }
 
-    int takeAll(ObjectEntry container, List<ObjectEntry> party) {
+    List<ObjectEntry> loot(ObjectEntry container, String query) {
+        if (!reachable(container) || locked(container)) {
+            return List.of();
+        }
+        var items = container.corpse ? visible(container) : new ArrayList<>(container.contents);
+        if (!query.isBlank()) {
+            String search = query.strip().toLowerCase(java.util.Locale.ROOT);
+            items.removeIf(item -> !ItemNames.name(item).toLowerCase(java.util.Locale.ROOT).contains(search));
+        }
+        return items;
+    }
+
+    int takeAll(ObjectEntry container, List<? extends ObjectEntry> party) {
+        return takeAll(container, party, "");
+    }
+
+    int takeAll(ObjectEntry container, List<? extends ObjectEntry> party, String query) {
         int count = 0;
-        var items = new ArrayList<>(container.contents);
+        var items = new ArrayList<>(loot(container, query));
         items.sort((a, b) -> Integer.compare(weight(b), weight(a)));
         for (var item : items) {
+            // A transferred bag already includes its matching contents.
+            if (root(item) != container) {
+                continue;
+            }
             ObjectEntry best = null;
             int room = -1;
             for (var member : party) {
+                if (!(member instanceof Npc n) || n.hp <= 0 || !game.members.contains(n)) {
+                    continue;
+                }
                 int free = capacity(member) - weight(member);
                 if (free > room && storageError(item, member) == null) {
                     best = member;

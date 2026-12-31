@@ -14,8 +14,36 @@ final class U7MapRenderer {
     private final ObjectRendering objects;
     final Visibility visibility;
 
+    private final List<Missile> missiles = new ArrayList<>();
+    private float time;
+
+    private record Missile(int shape, int x, int y, int dx, int dy, int lift, float start, float duration) {
+
+    }
+
+    void launch(ObjectEntry from, ObjectEntry to, int shape, int speed) {
+        if (shape <= 0 || shape >= game.records.size()) {
+            return;
+        }
+        int dx = (to.x - from.x) * 8 - (to.z - from.z) * 4;
+        int dy = (to.y - from.y) * 8 - (to.z - from.z) * 4;
+        float duration = Math.clamp(CombatSystem.distance(from, to) / (speed * 10f), .10f, .5f);
+        missiles.add(new Missile(shape, from.x, from.y, dx, dy, from.z, time, duration));
+    }
+
+    void clearMissiles() {
+        missiles.clear();
+        time = 0;
+    }
+
     boolean advance(float delta) {
-        return objects.advance(delta);
+        boolean changed = objects.advance(delta);
+        if (missiles.isEmpty()) {
+            return changed;
+        }
+        time += delta;
+        missiles.removeIf(m -> time - m.start >= m.duration);
+        return true;
     }
     private final int[] indices = new int[256];
     private final int[][] colors = new int[33][256];
@@ -72,6 +100,16 @@ final class U7MapRenderer {
             } else {
                 draw(pixels, s.x, s.y, s.z, frame);
             }
+        }
+        for (var m : missiles) {
+            if (m.lift >= visibility.getCutoffLift()) {
+                continue;
+            }
+            float t = (time - m.start) / m.duration;
+            var frame = game.art.frame(m.shape, 0);
+            int px = objects.left(m.x, m.lift, frame) + Math.round(t * m.dx);
+            int py = objects.top(m.y, m.lift, frame) + Math.round(t * m.dy) - 8;
+            frame.draw(pixels, WIDTH, px, py, indices);
         }
         if (shaded) {
             for (var member : game.members) {
