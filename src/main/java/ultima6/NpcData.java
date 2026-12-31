@@ -40,7 +40,7 @@ final class NpcData {
         return n;
     }
 
-    private static void stats(Npc n, int strength, int dexterity, int intelligence, int combat, int hp, int magic, int mana, int experience, int training) {
+    private static void stats(Npc n, int strength, int dexterity, int intelligence, int combat, int hp, int magic, int mana, int experience, int unusedTraining) {
         n.strength = strength;
         n.dexterity = dexterity;
         n.intelligence = intelligence;
@@ -49,7 +49,7 @@ final class NpcData {
         n.magic = magic;
         n.mana = mana;
         n.experience = experience;
-        n.training = training;
+        n.level = Progression.startingLevel(experience);
     }
 
     private static void start(Npc n, WorldMap map, int x, int y, int z, int schedule, int attackMode, boolean met, int status, int flags) {

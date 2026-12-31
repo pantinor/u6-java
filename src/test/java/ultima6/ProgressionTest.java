@@ -27,22 +27,28 @@ public class ProgressionTest {
     public void questAwardsCrossThresholdsOnceAndRespectCaps() throws IOException {
         try (var g = game()) {
             var a = g.avatar;
-            assertEquals(Progression.level(a.experience), 3);
-            assertEquals(a.training, 0);
+            assertEquals(a.level, 3);
             g.usecode.learn(Usecode.FOUND_OZ_BOOK, 30);
             g.usecode.learn(Usecode.FOUND_OZ_BOOK, 30);
             assertEquals(a.experience, 400);
-            assertEquals(a.training, 3);
-            assertTrue(g.progression.notice(3).contains("Level 4"));
-            assertEquals(g.progression.notice(1), "");
-            assertEquals(g.progression.award(a, 1200), 1200);
-            assertEquals(Progression.level(a.experience), 6);
-            assertEquals(a.training, 9);
-            a.training = 254;
-            assertEquals(g.progression.award(a, Integer.MAX_VALUE), Progression.MAX_XP - 1600);
-            assertEquals(a.training, 255);
+            assertFalse(Progression.ready(a));
+            assertFalse(Progression.advance(a, Virtue.Valor));
+            assertFalse(g.progression.notice(3).contains("Ready"));
+            assertEquals(g.progression.award(a, 1), 1);
+            assertTrue(g.progression.notice(3).contains("Ready to meditate"));
+            assertEquals(StatsDialog.advancement(a), "Visit shrine");
+            assertEquals(g.progression.award(a, Integer.MAX_VALUE), Progression.MAX_XP - 401);
+            assertEquals(a.level, 3);
             assertEquals(g.progression.award(a, 1), 0);
             assertEquals(g.progression.award(a, -1), 0);
+            for (int level = 4; level <= 8; level++) {
+                assertTrue(Progression.advance(a, Virtue.Spirituality));
+                assertEquals(a.level, level);
+            }
+            assertFalse(Progression.advance(a, Virtue.Valor));
+            assertFalse(Progression.ready(a));
+            assertEquals(StatsDialog.advancement(a), "Max level");
+            assertEquals(a.strength, 20);
             int karma = g.npcs.get(246).experience;
             assertEquals(g.progression.award(g.npcs.get(246), 50), 0);
             assertEquals(g.npcs.get(246).experience, karma);
@@ -50,34 +56,58 @@ public class ProgressionTest {
     }
 
     @Test
-    public void trainingPreservesWoundsAndSpentMana() throws IOException {
+    public void shrineThresholdsAndBonuses() {
+        var n = new Npc(0, "Avatar", 0, 0, true, 0, null);
+        n.hp = 10;
+        for (int threshold : new int[]{101, 201, 401, 801, 1601, 3201, 6401}) {
+            n.experience = threshold - 1;
+            assertFalse(Progression.advance(n, Virtue.Humility));
+            n.experience++;
+            assertTrue(Progression.advance(n, Virtue.Humility));
+            assertFalse(Progression.ready(n));
+        }
+        assertEquals(n.level, 8);
+        assertEquals(n.strength + n.dexterity + n.intelligence, 0);
+        n.level = 1;
+        assertTrue(Progression.advance(n, Virtue.Honor));
+        assertEquals(n.strength, 1);
+        assertEquals(n.dexterity, 0);
+        assertEquals(n.intelligence, 1);
+        assertTrue(Progression.advance(n, Virtue.Justice));
+        assertEquals(n.strength, 1);
+        assertEquals(n.dexterity, 1);
+        assertEquals(n.intelligence, 2);
+    }
+
+    @Test
+    public void meditationPreservesWoundsAndSpentMana() throws IOException {
         try (var g = game()) {
             var a = g.avatar;
             assertEquals(a.magic, 2 * a.intelligence);
             a.hp -= 4;
             a.mana -= 5;
-            assertFalse(Progression.train(a, Virtue.Honesty));
-            g.progression.award(a, 430);
+            g.progression.award(a, 431);
             var session = new UsecodeItems.Meditation(g, Virtue.Honesty);
             session.advance();
             session.choose("Yes");
             session.choose(a.name);
-            assertEquals(a.training, 3);
+            assertEquals(a.level, 4);
             assertEquals(a.intelligence, 18);
             assertEquals(a.magic, 36);
             assertEquals(a.mana, 31);
-            assertTrue(Progression.train(a, Virtue.Valor));
-            assertEquals(a.strength, 18);
+            assertTrue(Progression.advance(a, Virtue.Valor));
             assertEquals(a.hp, 14);
-            assertEquals(a.training, 0);
-            a.training = 3;
+            assertEquals(a.level, 5);
+            assertFalse(Progression.advance(a, Virtue.Valor));
+            g.progression.award(a, 800);
             a.strength = 29;
-            assertFalse(Progression.train(a, Virtue.Valor));
-            assertEquals(a.training, 3);
+            assertFalse(Progression.advance(a, Virtue.Valor));
+            assertEquals(a.level, 5);
+            assertTrue(Progression.ready(a));
             assertEquals(a.strength, 29);
             var bard = g.npcs.get(1);
-            bard.training = 3;
-            assertTrue(Progression.train(bard, Virtue.Honesty));
+            g.progression.award(bard, 100);
+            assertTrue(Progression.advance(bard, Virtue.Honesty));
             assertEquals(bard.magic, bard.intelligence / 2);
             assertEquals(g.npcs.get(4).magic, 0);
         }
@@ -94,7 +124,8 @@ public class ProgressionTest {
             assertEquals(corpse.shapeIndex, 762);
             assertEquals(corpse.frameIndex, 16);
             assertEquals(companion.experience, 404);
-            assertEquals(companion.training, 3);
+            assertEquals(companion.level, 3);
+            assertTrue(Progression.ready(companion));
             assertEquals(g.combat.resolver.damage(companion, skeleton, 127, 0), 0);
             assertEquals(companion.experience, 404);
             var rabbit = g.combat.spawn(g.avatar, 811, 0, 0, false);

@@ -178,6 +178,7 @@ final class CombatSystem {
         n.dexterity = m == null || m.dexterity == 0 ? 12 : m.dexterity;
         n.combat = m == null || m.combat == 0 ? 12 : m.combat;
         n.intelligence = m == null ? 10 : m.intelligence;
+        if (Magic.enemyCaster(n)) n.magic = n.mana = n.intelligence;
         for (int r = 0; r <= 5; r++) {
             for (int y = origin.y - r; y <= origin.y + r; y++) {
                 for (int x = origin.x - r; x <= origin.x + r; x++) {
@@ -310,6 +311,9 @@ final class CombatSystem {
 
     boolean tick() {
         clock++;
+        for (var member : game.members) {
+            if (member.castDelay > 0) member.castDelay--;
+        }
         boolean dirty = resolver.tick();
         if (clock % 30 == 10) {
             boolean equipped = false;
@@ -438,6 +442,11 @@ final class CombatSystem {
         engaged.add(actor);
         if (cooldown.getOrDefault(actor, 0) > clock) {
             return false;
+        }
+        if (actor.castDelay > 0) return false;
+        if (!friendly && !game.members.contains(actor) && Magic.enemyTurn(game, actor, target)) {
+            cooldown.put(actor, clock + 8);
+            return true;
         }
         if (friendly && actor.autoAid && actor.hp * 3 <= actor.strength) {
             var bandage = game.inventory.find(actor, 827, -1, -1);

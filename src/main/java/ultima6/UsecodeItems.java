@@ -34,14 +34,6 @@ final class UsecodeItems {
         final String title, mantra;
         final int rune, stone, altar, face, learned, freed, meditation, str, dex, intel;
 
-        int trainingCost() {
-            return str + dex + intel;
-        }
-
-        int trainingRequired() {
-            // Humility requires three available points but takes none.
-            return trainingCost() == 0 ? 3 : trainingCost();
-        }
 
         Virtue(int rune, int stone, int altar, int face, String mantra, int learned, int freed,
                 int meditation, int str, int dex, int intel) {
@@ -93,7 +85,9 @@ final class UsecodeItems {
                     "Do you wish to meditate at this altar?");
             ask(yes -> {
                 if (yes) {
-                    say("Who will meditate? This shrine requires " + virtue.trainingRequired() + " training points.");
+                    say(virtue == Virtue.Humility
+                            ? "Who will meditate? Humility grants a level without increasing attributes."
+                            : "Who will meditate to gain a level?");
                     for (var member : game.members) {
                         if (member.hp > 0) {
                             add(member.name);
@@ -119,11 +113,16 @@ final class UsecodeItems {
         void respond(String name) {
             finish();
             var n = game.members.stream().filter(member -> member.name.equals(name)).findFirst().orElseThrow();
-            int cost = virtue.trainingCost();
-            if (!Progression.train(n, virtue)) {
-                int required = virtue.trainingRequired();
-                say(n.training < required ? name + " needs " + required + " training points and has " + n.training + "."
-                        : name + " cannot train beyond 30 in an attribute.");
+            if (n.level >= Progression.MAX_LEVEL) {
+                say(name + " has already reached level " + Progression.MAX_LEVEL + ".");
+                return;
+            }
+            if (!Progression.ready(n)) {
+                say(name + " needs " + (Progression.nextLevelXp(n.level) - n.experience) + " more XP to advance.");
+                return;
+            }
+            if (!Progression.advance(n, virtue)) {
+                say(name + " cannot advance here. Choose another shrine to avoid exceeding 30 in an attribute.");
                 return;
             }
             if (!state.flag(virtue.meditation)) {
@@ -131,8 +130,8 @@ final class UsecodeItems {
                 state.setFlag(virtue.meditation);
             }
             say(virtue.mantra + "... " + virtue.mantra + "... " + virtue.mantra + "...",
-                    cost == 0 ? "There is naught else for you to learn here and now."
-                            : name + " spends " + cost + " training points and gains enlightenment.");
+                    name + " has reached level " + n.level + "."
+                            + (Progression.ready(n) ? " Another level awaits at a shrine." : ""));
         }
     }
 

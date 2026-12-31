@@ -32,9 +32,10 @@ All 241 explicit global flag assignments are checked against Usecode.java. FENTR
 | --- | --- | --- |
 | Shared state | Game-scoped flags, one-time XP, karma, party inventory searches, nearby objects, creation and removal, delayed actions and map exit cleanup | Check individual script side effects and persistence through future save/load |
 | Orb | Knowledge requirement, target offsets, destination restrictions, timed gate, entry and map travel | Compare every destination and blocked landing against the mod |
-| Shrines | Eight rune acquisition paths, mantra lessons, Artisans' Guild, shrine fields, XP, stone collection, meditation and training | Verify alternate paths and reachability on foot |
+| Shrines | Eight rune acquisition paths, mantra lessons, Artisans' Guild, shrine fields, XP, stone collection, meditation and level advancement | Verify alternate paths and reachability on foot |
 | Gargoyle quest | Principle statues, Singularity, stone insertion, lens repair and placement, Codex reading and confirmed return to the Void | Ending cinematic and credits |
-| Text and tools | Scrolls, signs, tombstones, translations, quest reading, balloon assembly, fire, lamps, cutting, digging, fishing and cooking | Vehicle movement, magic and remaining object-specific effects |
+| Text and tools | Scrolls, signs, tombstones, translations, quest reading, balloon assembly, fire, lamps, cutting, digging, fishing and cooking | Vehicle movement and remaining object-specific effects |
+| Magic | Spellbooks, reagents, mana, spell vendors, 15 spells, hostile mages and liches | Remaining spells, scroll inscription and original spell ID parity |
 | NPCs | Town conversations, recruitment, trade, inns, healing, training, weekly caravan, Quenton investigation and docks outcomes | Some NPCs have only basic topics. Dialogue, prices and side effects still need comparison with individual scripts |
 
 ## Playing phases 6.5–6.7
@@ -84,11 +85,40 @@ Combat also affects the horn, gavel, crystal ball, Chaos Sword, Amulet of Submis
 
 Progression handles all XP gains. Nuvie's U6 actor_hit routine awards the killing attacker one quarter of the sum of base strength, dexterity, intelligence, HP, damage and the monster's XP bonus, rounded down. Mapped species use the resulting U6 values. For creatures without a direct counterpart, the port substitutes strength for base HP and omits the bonus. The party does not split XP. Poison retains the original attacker. Environmental deaths, captures and attacking peaceful actors give no reward. Quest scripts retain their own reward amounts. The karma meter is separate.
 
-The mod uses Exult's level curve and training system. Levels start at 1 with thresholds of 100, 200, 400, 800 and so on. XP caps at 999,999 and training at 255. Each newly crossed threshold grants three points. Starting roster XP grants no retroactive points. Shrine training respects the 30-point attribute cap. Health follows strength to preserve the port's combat scale. The Avatar starts with twice intelligence in mana capacity, Jaana with full intelligence and Iolo, Blaine and Gwenno with half. These roster assignments are port choices. Training preserves existing wounds and spent mana.
+Starting levels come from roster XP. After that, each character gains one level per successful meditation at a freed shrine. Levels 2 through 8 require 101, 201, 401, 801, 1,601, 3,201 and 6,401 total XP. XP is retained up to 999,999. Party Stats shows when a character is ready to advance. Level 8 is the maximum.
+
+The selected shrine determines the attribute bonuses. Honor gives +1 strength and +1 intelligence. Justice gives +1 dexterity and +1 intelligence. Humility advances the level without changing attributes. If a bonus would exceed 30, the character keeps the pending level and can choose another shrine.
+
+Health follows strength to preserve the port's combat scale. The Avatar starts with twice intelligence in mana capacity, Jaana with full intelligence and Iolo, Blaine and Gwenno with half. These roster assignments are port choices. Advancement preserves existing wounds and spent mana.
 
 Monster equipment rolls once at spawn. Defeat transfers the original items to a body or the ground, omitting weightless innate attacks. Body art and food use the Black Gate defaults with U6 overrides. The inventory search includes unlocked bags on the body. Bulk transfers check weight, reach and current ownership again before moving each item.
 
+### Phase 9 - Magic
+
+Press **M** to open the first accessible party spellbook, or use a particular book in inventory. The carrier casts the spell. Select a circle, review the spell and its ingredients, then choose **Cast**. Select an enemy, a party member on the map or party panel, or a magical lock as requested. Self and group spells take effect immediately. Escape or right-click cancels targeting. Successful casts bookmark the spell.
+
+The castle start supplies a book with circles 1–3 and five measures of each reagent. Rudyom, Nicodemus, Horance and Xiao offer **spells** and **reagents**. A replacement primer costs 50 gold, the next missing circle costs 20 gold per circle number, and a bag of five of each reagent costs 40 gold.
+
+| Circle | Spells |
+| --- | --- |
+| 1 | Heal, Create Food, Awaken |
+| 2 | Magic Arrow, Cure, Unlock Magic |
+| 3 | Fireball, Protection, Locate |
+| 4 | Great Heal, Dispel Magic |
+| 5 | Lightning |
+| 6 | Mass Cure |
+| 7 | Mass Protection |
+| 8 | Resurrect |
+
+The caster must attain the circle's level through shrine advancement. A spell costs its circle in mana and one measure of each listed reagent from accessible party inventory. Mana recovers by one point every ten game minutes for living party members. Party casts have a one-second cooldown. Attacks require a hostile target within ten tiles and a clear shot. Magical locks can be dispelled at close range. Ordinary locks still require keys.
+
+Hostile mages and liches draw on finite innate mana. They heal at low health, cast ranged damage spells when they have a clear shot, and can fall back to ordinary combat. Spell attacks use the existing damage, immunity, loot and XP rules.
+
+The spell slots, circle assignments, recipes, prices, timing and balance are port choices. The spellbook uses the existing nine-byte mask with circle zero reserved. Original scroll conversion and the full Exult spell catalog remain open.
+
 ## Verification
+
+MagicTest covers spell menu selection, shared and locked inventories, interrupted or invalid casts, healing, protection, resurrection, unlocking, magical damage, immunities, merchant lessons and enemy casting. For a desktop check, open the book with **M** during the castle encounter, select Fireball, and target a hostile Gargoyle. Check mana and reagents, then reopen the book to verify the bookmark.
 
 CombatTest covers an encounter from the first dungeon archive, type 1 hatching, simulation ticks, equipment, walls, missiles, status expiry, loot, scripted hostility, capture, brawls, volcano damage and recovery. For a desktop check, ready a weapon, enter combat, click a hostile creature and verify its HP on hover. Move behind a wall to interrupt ranged fire. Loot a body with a double-click, then turn combat off before talking to a townsperson.
 

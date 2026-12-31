@@ -284,8 +284,8 @@ public class InteractionTest {
         assertEquals(game.avatar.food, 31);
         assertEquals(game.inventory.partyFood().size(), portions - 4);
         assertEquals(game.inventory.eatToFull(game.avatar), 0);
-        assertEquals(StatsDialog.level(370), 3);
-        assertEquals(StatsDialog.nextLevelXp(3), 400);
+        assertEquals(game.avatar.level, 3);
+        assertEquals(StatsDialog.advancement(game.avatar), "31 XP needed");
     }
 
     @Test

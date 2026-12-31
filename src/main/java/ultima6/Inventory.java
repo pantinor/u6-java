@@ -58,6 +58,13 @@ final class Inventory {
         // teleportCastle.uc gives the companions these items after the intro.
         giveOnce(game.avatar, ORB, 0, 0);
         giveOnce(game.npcs.get(1), BOOK_OF_PROPHECIES, 0, 0);
+        if (Magic.book(game) == null) {
+            var bag = game.avatar.equipped(Equipment.Slot.BACKPACK);
+            for (var item : List.of(Magic.primer(), Magic.supplies())) {
+                (bag == null ? game.avatar : bag).contain(item, -1);
+                game.register(item);
+            }
+        }
     }
 
     void giveCastleKey() {

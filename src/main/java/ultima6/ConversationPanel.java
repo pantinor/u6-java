@@ -82,6 +82,7 @@ final class ConversationPanel implements Disposable {
         shortcut(keys, "Shift", "Click ally to talk");
         keys.row();
         shortcut(keys, "C", "Toggle combat");
+        shortcut(keys, "M", "Spellbook");
         shortcuts.add(keys).growX();
         text.setWrap(true);
         text.setAlignment(Align.topLeft);
@@ -207,7 +208,9 @@ final class ConversationPanel implements Disposable {
     void conversation(ShapeArchive art, Usecode.Session session) {
         var choices = session.choices();
         speaker(art, session.speaker.id, session.speakerName(), choices.isEmpty()
-                ? "Click or press Space to continue    Esc to close" : "Choose a topic    Esc to close");
+                ? "Click or press Space to continue    Esc to close"
+                : session instanceof SpellMenu ? "Select with mouse or 1-9    Esc to close" : "Choose a topic    Esc to close");
+        if (session instanceof SpellMenu) title.setText("Spellbook");
         text.setText(session.text());
         Table buttons = new Table();
         var style = new TextButton.TextButtonStyle(skin.get(TextButton.TextButtonStyle.class));

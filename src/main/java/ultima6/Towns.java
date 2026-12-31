@@ -909,7 +909,51 @@ final class Towns extends Usecode.Session {
         say("Bring a fresh fish for my supper and I will lend thee the key. Trout or flounder will do.");
     }
 
+    private void teachMagic() {
+        var item = Magic.book(game);
+        if (item == null) {
+            say("A spellbook with the first three circles costs 50 gold. Shall I sell thee one?");
+            ask(yes -> {
+                if (!yes) say("Another time, then.");
+                else if (trade(null, 50, Magic.primer(), 0)) say("Keep thy spellbook safe.");
+            });
+            return;
+        }
+        for (var spell : Magic.Spell.values()) {
+            if (item.spellbook.knows(spell.id)) continue;
+            int circle = spell.circle;
+            int price = 20 * circle;
+            say("I can inscribe circle " + circle + " in " + ItemNames.name(Inventory.root(item))
+                    + "'s spellbook for " + price + " gold. Shall I?");
+            ask(yes -> {
+                if (!yes) say("Another time, then.");
+                else if (pay(price)) {
+                    for (var lesson : Magic.Spell.values()) {
+                        if (lesson.circle == circle) item.spellbook.learn(lesson.id);
+                    }
+                    say("The spells are written. Thou must reach level " + circle + " to cast them.");
+                    add("spells");
+                }
+            });
+            return;
+        }
+        say("Thy book holds every spell I teach.");
+    }
+
     private void services(int id) {
+        if (id == 74 || id == 102 || id == 141 || id == 159) {
+            topic("spells", this::teachMagic);
+            topic("reagents", () -> {
+                say("Five measures of each of the eight reagents for 40 gold. Agreed?");
+                ask(yes -> {
+                    if (!yes) say("Another time, then.");
+                    else if (trade(null, 40, Magic.supplies(), 0)) {
+                        say("Here are thy reagents.");
+                        add("reagents");
+                    }
+                });
+            });
+        }
         switch (id) {
             case 79 ->
                 healer(40);

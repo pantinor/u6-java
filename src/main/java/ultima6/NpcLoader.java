@@ -10,7 +10,9 @@ final class NpcLoader {
     static final class Npc extends ObjectEntry {
 
         final int id;
-        int map, strength, dexterity, intelligence, combat, magic, mana, hp, training, experience;
+        int map, strength, dexterity, intelligence, combat, magic, mana, hp, experience;
+        int level = 1;
+        int castDelay;
         int status, schedule, attackMode;
         String name;
         final String usecodeName;
@@ -33,6 +35,9 @@ final class NpcLoader {
     static List<Npc> create(WorldMap map) {
         var npcs = NpcData.create();
         npcs.forEach(Progression::initializeMagic);
+        for (var npc : npcs) {
+            if (Magic.enemyCaster(npc) && npc.magic == 0) npc.magic = npc.mana = npc.intelligence;
+        }
         // teleportCastle.uc resumes these schedules at 9 AM before residents are placed.
         if (map == WorldMap.BRITANNIA) {
             for (int id : new int[]{35, 139, 148}) {

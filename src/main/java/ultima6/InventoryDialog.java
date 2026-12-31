@@ -966,6 +966,8 @@ final class InventoryDialog extends Dialog {
                 return "Open";
             case READ:
                 return "Read";
+            case SPELLBOOK:
+                return "Cast";
             case TOOL:
             case USE:
             case STONE:

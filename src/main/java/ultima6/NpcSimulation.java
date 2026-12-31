@@ -216,6 +216,15 @@ final class NpcSimulation implements AutoCloseable {
         }
         int previous = minute;
         minute += amount;
+        int recovered = minute / 10 - previous / 10;
+        if (recovered > 0) {
+            for (Npc n : game.members) {
+                if (n.hp > 0 && n.mana < n.magic) {
+                    n.mana = Math.min(n.magic, n.mana + recovered);
+                    game.combat.partyChanged = true;
+                }
+            }
+        }
         for (int h = previous / 60; h < minute / 60; h++) {
             for (Npc n : game.members) {
                 if (n.hp <= 0) {

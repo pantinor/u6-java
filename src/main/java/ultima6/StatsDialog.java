@@ -31,15 +31,15 @@ final class StatsDialog extends Dialog {
 
     private static int[] properties(Npc n) {
         return new int[]{n.strength, n.dexterity, n.intelligence, n.hp, n.combat, n.mana, n.magic,
-            n.training, n.experience, n.food};
+            n.level, n.experience, n.food};
     }
 
-    static int level(int experience) {
-        return Progression.level(experience);
-    }
-
-    static int nextLevelXp(int level) {
-        return Progression.nextLevelXp(level);
+    static String advancement(Npc member) {
+        if (member.level >= Progression.MAX_LEVEL) {
+            return "Max level";
+        }
+        return Progression.ready(member) ? "Visit shrine"
+                : (Progression.nextLevelXp(member.level) - member.experience) + " XP needed";
     }
 
     private static final int CAPTION_WIDTH = 144, MAX_COLUMN_WIDTH = 150, COLUMN_GAP = 2;
@@ -48,7 +48,7 @@ final class StatsDialog extends Dialog {
     private static final Color LOW = new Color(0xff867aff);
     private static final Color MANA = new Color(0x9cd6ffff);
     private static final String[] ROWS = {"Strength", "Dexterity", "Intelligence", "Combat", "Magic",
-        "Health", "Mana", "Experience", "Level", "Training Points", "Food", "Conditions"};
+        "Health", "Mana", "Experience", "Level", "Advancement", "Food", "Conditions"};
 
     StatsDialog(Skin skin, GameData world, IntFunction<Texture> portrait, Runnable close) {
         super("", skin, "dialog");
@@ -146,19 +146,16 @@ final class StatsDialog extends Dialog {
             int[] stats = properties(member);
             populate(member, stats, columns[i]);
             int xp = stats[8];
-            int level = level(xp);
-            int next = nextLevelXp(level);
-            int base = level == 1 ? 0 : nextLevelXp(level - 1);
-            boolean maxLevel = next > Progression.MAX_XP;
+            int level = member.level;
+            boolean maxLevel = level >= Progression.MAX_LEVEL;
+            int base = level == 1 || maxLevel ? 0 : Progression.nextLevelXp(level - 1);
+            int next = maxLevel ? Progression.nextLevelXp(level - 1) : Progression.nextLevelXp(level);
             ProgressBar bar = new ProgressBar(base, next, 1, false, barStyle);
             bar.setName("stats-xp-" + i);
-            bar.setValue(maxLevel ? next : xp);
+            bar.setValue(Math.min(next, xp));
             bars[i] = bar;
-            Label experience = columns[i][7];
-            if (next >= 100000) {
-                experience.setStyle(skin.get("default-12", Label.LabelStyle.class));
-            }
-            experience.setText(maxLevel ? xp + " (Max)" : xp + " / " + next);
+            columns[i][7].setText(maxLevel || Progression.ready(member)
+                    ? Integer.toString(xp) : xp + " / " + next);
         }
         grid.row();
         grid.add(new Label("Attack mode", skin)).left().padLeft(8);
@@ -285,8 +282,11 @@ final class StatsDialog extends Dialog {
         values[5].setText(p[3] + " / " + p[0]);
         values[5].setColor(p[3] * 3 <= p[0] ? LOW : HEALTH);
         values[6].setText(p[5] + " / " + p[6]);
-        values[8].setText(Integer.toString(level(p[8])));
-        values[9].setText(Integer.toString(p[7]));
+        values[8].setText(Integer.toString(p[7]));
+        values[9].setText(advancement(member));
+        if (Progression.ready(member)) {
+            values[9].setColor(GOLD);
+        }
         StringJoiner status = new StringJoiner("\n");
         if (dead) {
             status.add("Dead");

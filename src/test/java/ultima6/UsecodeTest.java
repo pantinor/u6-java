@@ -386,12 +386,16 @@ public class UsecodeTest {
             var meditation = g.usecode.items.meditate(altar);
             assertNotNull(meditation, v.title);
             g.avatar.strength = g.avatar.dexterity = g.avatar.intelligence = 25;
-            g.avatar.training = 4;
+            // Exercise each altar independently, including those beyond the level cap.
+            g.avatar.level = 3;
             meditation.advance();
             meditation.choose("Yes");
             meditation.choose(g.avatar.name);
             assertTrue(g.usecode.flag(v.meditation), v.title);
-            assertEquals(g.avatar.training, 4 - v.str - v.dex - v.intel);
+            assertEquals(g.avatar.level, 4);
+            assertEquals(g.avatar.strength, 25 + v.str);
+            assertEquals(g.avatar.dexterity, 25 + v.dex);
+            assertEquals(g.avatar.intelligence, 25 + v.intel);
         }
         assertEquals(g.avatar.experience, xp + 800);
         assertTrue(g.usecode.flag(VORTEX_CUBE_FULL));

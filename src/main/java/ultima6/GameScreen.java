@@ -37,6 +37,7 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
     private boolean awaitingFirstMove;
     private float delay;
     private ObjectEntry targetingItem;
+    private Magic.Cast casting;
 
     GameScreen(Ultima6 app, GameData game) {
         this.app = app;
@@ -74,6 +75,13 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
                 dialogKeys();
             } else if (session != null) {
                 dialogue(click);
+            } else if (casting != null) {
+                if (pressed(Keys.ESCAPE) || Gdx.input.isButtonJustPressed(Buttons.RIGHT)) {
+                    casting = null;
+                    panel.notice("");
+                } else if (click) {
+                    castAt(hit() instanceof ObjectEntry item ? item : null);
+                }
             } else if (targetingItem != null) {
                 chooseTarget(click);
             } else if (pressed(Keys.ESCAPE) && held == null) {
@@ -91,7 +99,7 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
         panel.setMinute(minute());
         panel.reward(session == null && !modal() ? game.progression.notice(delta) : "");
         app.drawWorld();
-        if (inside && hovered != null && !dragging && !modal() && session == null && targetingItem == null) {
+        if (inside && hovered != null && !dragging && !modal() && session == null && targetingItem == null && casting == null) {
             String label = ItemNames.name(hovered);
             if (hovered instanceof Npc n && (game.combat.enabled || game.combat.hostile(n))) {
                 label += "  " + n.hp + " HP";
@@ -105,6 +113,15 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
             app.batch.draw(icon, mouse.x + 6, mouse.y + 6, icon.getWidth() * scale, icon.getHeight() * scale);
             app.batch.end();
         }
+    }
+
+    private void castAt(ObjectEntry target) {
+        String result = casting.cast(game, target);
+        if (casting.caster().castDelay > 0) awaitingFirstMove = false;
+        casting = null;
+        panel.party(game, game.art);
+        panel.notice(result);
+        app.upload(game, roofs);
     }
 
     private void chooseTarget(boolean click) {
@@ -189,6 +206,19 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
         app.upload(game, roofs);
         if (active) {
             panel.conversation(game.art, session);
+        } else if (session instanceof SpellMenu menu && menu.prepared != null) {
+            casting = menu.prepared;
+            closeConversation();
+            if (casting.spell().target == Magic.Target.SELF) {
+                castAt(casting.caster());
+            } else {
+                String prompt = switch (casting.spell().target) {
+                    case FOE -> "Select an enemy";
+                    case LOCK -> "Select a magical lock";
+                    default -> "Select a party member";
+                };
+                panel.notice(casting.spell().label + " - " + prompt + ". Esc to cancel.");
+            }
         } else {
             closeConversation();
         }
@@ -418,6 +448,10 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
             dirty |= dragging;
             actions.reset();
             dragging = false;
+        } else if (held == null && pressed(Keys.M)) {
+            var book = Magic.book(game);
+            if (book == null) panel.notice("Carry a spellbook first.");
+            else openSpellbook(book);
         } else if (held == null && pressed(Keys.C)) {
             stop();
             String mode = game.combat.toggle();
@@ -645,9 +679,22 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
         panel.book(pages.get(page), page + 1, pages.size());
     }
 
+    private void openSpellbook(ObjectEntry book) {
+        stop();
+        if (inventory != null) inventory.dismiss();
+        session = new SpellMenu(game, book);
+        panel.conversation(game.art, session);
+    }
+
     @Override
     public String activate(Inventory source, ObjectEntry item, ItemInteraction.Action action) {
         switch (action) {
+            case SPELLBOOK:
+                if (!game.members.contains(Inventory.root(item)) || game.inventory.locked(item.owner)) {
+                    return "Carry this spellbook first.";
+                }
+                openSpellbook(item);
+                return "";
             case USE:
                 return game.usecode.items.use(item);
             case CUBE:

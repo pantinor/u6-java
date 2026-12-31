@@ -5,7 +5,7 @@ import ultima6.NpcLoader.Npc;
 
 final class Progression {
 
-    static final int MAX_XP = 999_999, MAX_TRAINING = 255, MAX_ATTRIBUTE = 30;
+    static final int MAX_XP = 999_999, MAX_LEVEL = 8, MAX_ATTRIBUTE = 30;
     private final GameData game;
     private final ArrayDeque<String> notices = new ArrayDeque<>();
     private float remaining;
@@ -14,27 +14,36 @@ final class Progression {
         this.game = game;
     }
 
-    static int level(int xp) {
-        return 32 - Integer.numberOfLeadingZeros(Math.max(1, Math.min(xp, MAX_XP) / 50));
+    // Only the starting roster derives an attained level from XP.
+    static int startingLevel(int xp) {
+        int level = 1;
+        while (level < MAX_LEVEL && xp >= nextLevelXp(level)) {
+            level++;
+        }
+        return level;
     }
 
     static int nextLevelXp(int level) {
-        return 100 << (level - 1);
+        if (level < 1 || level >= MAX_LEVEL) {
+            throw new IllegalArgumentException("No next level after " + level);
+        }
+        return (100 << (level - 1)) + 1;
+    }
+
+    static boolean ready(Npc member) {
+        return member.level < MAX_LEVEL && member.experience >= nextLevelXp(member.level);
     }
 
     int award(Npc member, int amount) {
         if (amount <= 0 || !game.members.contains(member) || member.experience >= MAX_XP) {
             return 0;
         }
-        int oldLevel = level(member.experience);
+        boolean wasReady = ready(member);
         int gained = Math.min(amount, MAX_XP - member.experience);
         member.experience += gained;
-        int newLevel = level(member.experience);
         String message = member.name + "  +" + gained + " XP";
-        if (newLevel > oldLevel) {
-            int training = Math.min(MAX_TRAINING - member.training, 3 * (newLevel - oldLevel));
-            member.training += training;
-            message += "    Level " + newLevel + "    +" + training + " training points";
+        if (!wasReady && ready(member)) {
+            message += "    Ready to meditate at a shrine";
         }
         notices.addLast(message);
         return gained;
@@ -150,13 +159,13 @@ final class Progression {
         n.mana = n.magic;
     }
 
-    static boolean train(Npc n, UsecodeItems.Virtue virtue) {
-        if (n.hp <= 0 || n.training < virtue.trainingRequired()
+    static boolean advance(Npc n, UsecodeItems.Virtue virtue) {
+        if (n.hp <= 0 || !ready(n)
                 || n.strength + virtue.str > MAX_ATTRIBUTE || n.dexterity + virtue.dex > MAX_ATTRIBUTE
                 || n.intelligence + virtue.intel > MAX_ATTRIBUTE) {
             return false;
         }
-        n.training -= virtue.trainingCost();
+        n.level++;
         n.strength += virtue.str;
         n.dexterity += virtue.dex;
         n.intelligence += virtue.intel;
