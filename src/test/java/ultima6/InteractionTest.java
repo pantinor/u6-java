@@ -289,6 +289,43 @@ public class InteractionTest {
     }
 
     @Test
+    public void goToPreviewsAndTravelsAcrossMaps() throws IOException {
+        var game = castle();
+        for (WorldMap world : WorldMap.values()) {
+            var previous = game.worldMap;
+            var origin = game.avatar.currentChunk;
+            int objects = game.objectCount();
+            var preview = new GoToDialog.Preview(art, world);
+            assertSame(game.worldMap, previous);
+            assertSame(game.avatar.currentChunk, origin);
+            assertEquals(game.objectCount(), objects);
+
+            var destination = switch (world) {
+                case BRITANNIA -> GoToDialog.GoToDestination.BRITAIN;
+                case DUNGEONS_1 -> GoToDialog.GoToDestination.HOUSE;
+                case DUNGEONS_2 -> GoToDialog.GoToDestination.CAVERNS;
+                case GARGOYLE -> GoToDialog.GoToDestination.GARGOYLES;
+            };
+            assertEquals(destination.map, world.id);
+            assertTrue(game.travelTo(preview.world, destination.x, destination.y, 0), world.label);
+            assertSame(game.worldMap, world);
+            for (var member : game.members) {
+                assertSame(member.currentChunk, game.chunkAt(member.x, member.y));
+            }
+            for (int y = 0; y < GameData.SIZE; y += GameData.TILES_PER_CHUNK) {
+                for (int x = 0; x < GameData.SIZE; x += GameData.TILES_PER_CHUNK) {
+                    assertSame(preview.tileAt(x, y), game.tileAt(x, y));
+                }
+            }
+            for (var point : preview.points) {
+                int x = (int) point.x(), y = (int) point.y();
+                assertTrue(game.chunkAt(x, y).objects.stream()
+                        .anyMatch(o -> o.egg != null && o.x == x && o.y == y), world.label);
+            }
+        }
+    }
+
+    @Test
     public void goToMovesTheWholeParty() throws IOException {
         var game = castle();
         int x = game.avatar.x;

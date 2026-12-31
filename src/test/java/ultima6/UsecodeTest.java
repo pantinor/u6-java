@@ -48,6 +48,30 @@ public class UsecodeTest {
     }
 
     @Test
+    public void papaAcceptsLocalFlounderAndTroutOnce() throws IOException {
+        for (int frame : new int[]{13, ShapeInfo.getMonsterFood(509)}) {
+            try (var g = game()) {
+                var meal = g.inventory.giveOnce(g.avatar, Shapes.FOOD, 30, 0);
+                talk(g, 107, "cube");
+                assertNull(g.usecode.partyItem(641, 15, 11));
+                var fish = frame == 13
+                        ? pickup(g, WorldMap.BRITANNIA, 1828, 914, 0, Shapes.FOOD, frame)
+                        : g.inventory.giveOnce(g.members.get(1), Shapes.FOOD, frame, 0);
+                assertTrue(g.teleport(1859, 937));
+                talk(g, 107, frame == 13 ? "cube" : "fish");
+                assertTrue(fish.hidden);
+                assertFalse(meal.hidden);
+                var key = g.usecode.partyItem(641, 15, 11);
+                assertNotNull(key);
+                var another = g.inventory.giveOnce(g.avatar, Shapes.FOOD, 31, 0);
+                talk(g, 107, "cube");
+                assertFalse(another.hidden);
+                assertSame(g.usecode.partyItem(641, 15, 11), key);
+            }
+        }
+    }
+
+    @Test
     public void earnRunesAndMantrasThroughConversationsAndMapObjects() throws IOException {
         try (var g = game()) {
             talk(g, 43, "job", "rune");

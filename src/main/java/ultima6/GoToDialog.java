@@ -24,10 +24,10 @@ import com.badlogic.gdx.scenes.scene2d.ui.TextField;
 import com.badlogic.gdx.scenes.scene2d.ui.WidgetGroup;
 import com.badlogic.gdx.scenes.scene2d.utils.ChangeListener;
 import com.badlogic.gdx.scenes.scene2d.utils.ClickListener;
+import com.badlogic.gdx.scenes.scene2d.utils.TextureRegionDrawable;
 import com.badlogic.gdx.utils.Align;
 import com.badlogic.gdx.utils.TimeUtils;
-import java.nio.ByteOrder;
-import java.nio.IntBuffer;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -43,8 +43,10 @@ final class GoToDialog extends Dialog {
     private final Label destinationInfo;
     private final Label sextant;
     private final ButtonGroup<CheckBox> choices = new ButtonGroup<>();
-    private final int mapId;
-    private final Texture overview;
+    private final GameData game;
+    private final ButtonGroup<TextButton> worlds = new ButtonGroup<>();
+    private Preview preview;
+    private Texture overview;
     private final Cell<ScrollPane> moonList;
     private final Cell<ScrollPane> cheatList;
     private final Cell<Label> infoCell;
@@ -63,9 +65,10 @@ final class GoToDialog extends Dialog {
         boolean to(WorldMap world, int x, int y);
     }
 
-    GoToDialog(GameData game, Skin skin, int x, int y, Teleport teleport, Runnable closed) {
+    GoToDialog(GameData game, Skin skin, int x, int y, Teleport teleport, Runnable closed) throws IOException {
         super("", skin, "dialog");
-        this.mapId = game.worldMap.id;
+        this.game = game;
+        preview = new Preview(game.art, game.worldMap);
         this.teleport = teleport;
         this.closed = closed;
         setName("goto-dialog");
@@ -102,6 +105,7 @@ final class GoToDialog extends Dialog {
         error.setWrap(true);
         getContentTable().pad(12);
         controls.defaults().pad(3);
+        controls.add(worldSelector(skin)).colspan(2).growX().row();
         coordinates.defaults().pad(4);
         coordinates.add(new Label("X", labelStyle));
         coordinates.add(xField).width(120).height(36);
@@ -109,7 +113,7 @@ final class GoToDialog extends Dialog {
         coordinates.add(yField).width(120).height(36);
         controls.add(coordinates).colspan(2).left().row();
 
-        sextant = new Label(sextantCoordinates(x, y), labelStyle);
+        sextant = new Label(positionText(x, y), labelStyle);
         sextant.setName("goto-sextant");
         controls.add(sextant).colspan(2).left().row();
 
@@ -123,14 +127,14 @@ final class GoToDialog extends Dialog {
         controls.row();
         errorCell = controls.add(error).colspan(2).height(30);
         controls.top();
-        overview = WorldOverview.texture(game);
+        overview = WorldOverview.texture(preview);
         map = new GoToMap(overview, skin, x, y, this::selectMapPoint);
         CheckBox encounters = new CheckBox(" Show creature encounters", skin);
         encounters.setName("goto-encounters");
         encounters.addListener(new ChangeListener() {
             @Override
             public void changed(ChangeEvent event, Actor actor) {
-                map.showEncounters(game, encounters.isChecked());
+                map.showEncounters(preview, encounters.isChecked());
             }
         });
         body.add(controls).growY();
@@ -162,6 +166,53 @@ final class GoToDialog extends Dialog {
         padBottom(12);
     }
 
+    private Table worldSelector(Skin skin) {
+        Table row = new Table();
+        row.add(new Label("Map", skin, "default-16")).padRight(8);
+        var style = new TextButton.TextButtonStyle(skin.get(TextButton.TextButtonStyle.class));
+        style.checked = style.down;
+        style.checkedFontColor = new Color(0xffd679ff);
+        for (WorldMap world : WorldMap.values()) {
+            TextButton button = new TextButton(world.label, style);
+            button.setName("goto-world-" + world.id);
+            worlds.add(button);
+            if (world == preview.world) button.setChecked(true);
+            button.addListener(new ChangeListener() {
+                @Override
+                public void changed(ChangeEvent event, Actor actor) {
+                    if (button.isChecked() && world != preview.world && showWorld(world)) {
+                        clearDestination();
+                        updateMapTarget();
+                    }
+                }
+            });
+            row.add(button).growX().height(36).space(4);
+        }
+        return row;
+    }
+
+    private boolean showWorld(WorldMap world) {
+        if (world == preview.world) return true;
+        try {
+            Preview next = new Preview(game.art, world);
+            Texture texture = WorldOverview.texture(next);
+            map.replace(texture, next, world == game.worldMap);
+            overview.dispose();
+            overview = texture;
+            preview = next;
+            worlds.getButtons().get(world.ordinal()).setChecked(true);
+            return true;
+        } catch (IOException invalid) {
+            worlds.getButtons().get(preview.world.ordinal()).setChecked(true);
+            error.setText("Could not load " + world.label + ".");
+            return false;
+        }
+    }
+
+    private String positionText(int x, int y) {
+        return preview.world == WorldMap.BRITANNIA ? sextantCoordinates(x, y) : preview.world.label;
+    }
+
     private static CheckBox radio(String label, String name, CheckBox.CheckBoxStyle style, ButtonGroup<CheckBox> choices) {
         CheckBox button = new CheckBox(label, style);
         button.setName(name);
@@ -191,6 +242,10 @@ final class GoToDialog extends Dialog {
                             destinationInfo.setText("Choose a destination or click the map.");
                             error.setText("");
                         }
+                        return;
+                    }
+                    if (!showWorld(WorldMap.fromId(destination.map))) {
+                        button.setChecked(false);
                         return;
                     }
                     selected = destination;
@@ -267,12 +322,8 @@ final class GoToDialog extends Dialog {
         try {
             int x = parseCoordinate(xField.getText(), "X", SIZE);
             int y = parseCoordinate(yField.getText(), "Y", SIZE);
-            sextant.setText(sextantCoordinates(x, y));
-            if (selected == null || selected.map == mapId) {
-                map.target(x, y);
-            } else {
-                map.target(-1, -1);
-            }
+            sextant.setText(positionText(x, y));
+            map.target(x, y);
         } catch (IllegalArgumentException invalid) {
             sextant.setText("");
             map.target(-1, -1);
@@ -293,9 +344,9 @@ final class GoToDialog extends Dialog {
         yField.setText(Integer.toString(y));
         updatingFields = false;
         // Keep the clicked point under the pointer for the second click of a double-click.
-        sextant.setText(sextantCoordinates(x, y));
+        sextant.setText(positionText(x, y));
         map.mark(x, y);
-        destinationInfo.setText("Map: " + x + ", " + y + ", Z=0.");
+        destinationInfo.setText(preview.world.label + "  " + x + ", " + y);
         error.setText("");
         if (getStage() != null) {
             getStage().setKeyboardFocus(map);
@@ -324,8 +375,7 @@ final class GoToDialog extends Dialog {
             invalid(yField, invalid.getMessage());
             return;
         }
-        int target = selected != null && selected.x == x && selected.y == y ? selected.map : mapId;
-        if (!teleport.to(WorldMap.fromId(target), x, y)) {
+        if (!teleport.to(preview.world, x, y)) {
             error.setText("No clear landing near those coordinates.");
             return;
         }
@@ -418,51 +468,63 @@ final class GoToDialog extends Dialog {
         return egg.probability >= 100 ? 0xff0000ff : 0x39ff14ff;
     }
 
-    private static final class EncounterOverlay extends Actor {
+    record Point(float x, float y, int color) {}
 
-        private static final class Point {
+    // Read map data without moving the party, registering objects or hatching eggs.
+    static final class Preview {
+        final WorldMap world;
+        final ShapeArchive art;
+        final List<Point> points = new ArrayList<>();
+        private static final int SIDE = SIZE / TILES_PER_CHUNK;
+        private final Shape[][] chunks = new Shape[SIDE * SIDE][];
 
-            final float x, y;
-            final int color;
-
-            Point(GameData.ObjectEntry object) {
-                x = object.x + .5f;
-                y = object.y + .5f;
-                color = encounterColor(object.egg);
+        Preview(ShapeArchive art, WorldMap world) throws IOException {
+            this.world = world;
+            this.art = art;
+            var archive = GameAssets.flex(world.archive);
+            var terrain = GameDataLoader.mapChunks(archive, world);
+            var reader = new IregReader(art.records);
+            for (int region = 0; region < WorldMap.REGIONS; region++) {
+                int cx = region % REGIONS_PER_AXIS * CHUNKS_PER_REGION;
+                int cy = region / REGIONS_PER_AXIS * CHUNKS_PER_REGION;
+                for (int row = 0; row < CHUNKS_PER_REGION; row++) {
+                    for (int col = 0; col < CHUNKS_PER_REGION; col++) {
+                        int chunk = terrain.getChar();
+                        if (chunk >= art.terrain.length) throw new IOException("Invalid chunk " + chunk);
+                        chunks[(cy + row) * SIDE + cx + col] = art.terrain[chunk];
+                    }
+                }
+                for (var object : reader.readRegion(archive.required(WorldMap.IREG_START + region))) {
+                    var egg = object.egg;
+                    if (egg == null || egg.type() != 1 || egg.probability == 0 || (egg.data1 & 0xfc) == 0) continue;
+                    int id = egg.data3 > 0 ? egg.data3 : egg.data2 & 1023;
+                    if (id >= art.records.size()) continue;
+                    var shape = art.records.get(id);
+                    if (!shape.isNpc() && shape.monster == null) continue;
+                    points.add(new Point(cx * TILES_PER_CHUNK + object.x + .5f,
+                            cy * TILES_PER_CHUNK + object.y + .5f, encounterColor(egg)));
+                }
             }
+            points.sort((a, b) -> Integer.compareUnsigned(b.color, a.color));
         }
 
-        private final List<Point> points = new ArrayList<>();
+        Shape tileAt(int x, int y) {
+            return chunks[(y / TILES_PER_CHUNK) * SIDE + x / TILES_PER_CHUNK]
+                    [(y % TILES_PER_CHUNK) * TILES_PER_CHUNK + x % TILES_PER_CHUNK];
+        }
+    }
+
+    private static final class EncounterOverlay extends Actor {
+        private final List<Point> points;
         private final com.badlogic.gdx.scenes.scene2d.utils.Drawable pixel;
         private final Image map;
 
-        EncounterOverlay(GameData game, Image map, com.badlogic.gdx.scenes.scene2d.utils.Drawable white) {
+        EncounterOverlay(Preview preview, Image map, com.badlogic.gdx.scenes.scene2d.utils.Drawable white) {
             this.map = map;
+            points = preview.points;
             pixel = white;
             setName("goto-encounter-overlay");
             setTouchable(Touchable.disabled);
-            for (int cy = 0; cy < SIZE / GameData.TILES_PER_CHUNK; cy++) {
-                for (int cx = 0; cx < SIZE / GameData.TILES_PER_CHUNK; cx++) {
-                    GameData.Chunk chunk = game.chunkAt(cx * 16, cy * 16);
-                    if (chunk == null) {
-                        continue;
-                    }
-                    for (GameData.ObjectEntry object : chunk.objects) {
-                        GameData.EggData egg = object.egg;
-                        if (egg == null || egg.type() != 1 || egg.probability == 0 || (egg.data1 & 0xfc) == 0) {
-                            continue;
-                        }
-                        int id = egg.data2 & 1023;
-                        ShapeRecord shape = id < game.records.size() ? game.records.get(id) : null;
-                        if (shape == null || !shape.isNpc() || shape.monster == null) {
-                            continue;
-                        }
-                        points.add(new Point(object));
-                    }
-                }
-            }
-            // Group overlapping markers by color, leaving one-time encounters on top.
-            points.sort((a, b) -> Integer.compareUnsigned(b.color, a.color));
         }
 
         @Override
@@ -489,11 +551,11 @@ final class GoToDialog extends Dialog {
         private WorldOverview() {
         }
 
-        static Texture texture(GameData game) {
+        static Texture texture(Preview preview) {
 
             Pixmap pixels = new Pixmap(SIZE, SIZE, Pixmap.Format.RGBA8888);
             try {
-                render(game, pixels);
+                render(preview, pixels);
                 Texture texture = new Texture(pixels, true);
                 texture.setFilter(Texture.TextureFilter.MipMapLinearLinear, Texture.TextureFilter.Linear);
 
@@ -503,17 +565,17 @@ final class GoToDialog extends Dialog {
             }
         }
 
-        private static void render(GameData game, Pixmap pixels) {
-            int[][] colors = new int[game.records.size()][256];
+        private static void render(Preview preview, Pixmap pixels) {
+            int[][] colors = new int[preview.art.records.size()][256];
             var ground = pixels.getPixels().order(java.nio.ByteOrder.BIG_ENDIAN).asIntBuffer();
             for (int y = 0; y < SIZE; y++) {
                 int previous = 0x000000ff;
                 for (int x = 0; x < SIZE; x++) {
-                    Shape tile = game.tileAt(x, y);
+                    Shape tile = preview.tileAt(x, y);
                     int[] frames = colors[tile.shapeIndex];
                     int color = frames[tile.frameIndex];
                     if (color == 0) {
-                        Frame f = game.art.frame(tile.shapeIndex, tile.frameIndex);
+                        Frame f = preview.art.frame(tile.shapeIndex, tile.frameIndex);
                         color = frames[tile.frameIndex] = f.tile ? average(f) : 1;
                     }
                     if (color != 1) {
@@ -666,9 +728,22 @@ final class GoToDialog extends Dialog {
             }
         }
 
-        void showEncounters(GameData game, boolean show) {
+        void replace(Texture texture, Preview preview, boolean here) {
+            image.setDrawable(new TextureRegionDrawable(texture));
+            current.setVisible(here);
+            lastClick = 0;
+            if (encounters != null) {
+                boolean show = encounters.isVisible();
+                encounters.remove();
+                encounters = null;
+                showEncounters(preview, show);
+            }
+            invalidate();
+        }
+
+        void showEncounters(Preview preview, boolean show) {
             if (encounters == null && show) {
-                encounters = new EncounterOverlay(game, image, skin.getDrawable("white"));
+                encounters = new EncounterOverlay(preview, image, skin.getDrawable("white"));
                 addActorAfter(image, encounters);
             }
             if (encounters != null) {

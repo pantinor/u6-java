@@ -45,14 +45,19 @@ final class GameDataLoader {
         loader.loadObjects(archive);
     }
 
-    private void loadRegions(FlexArchive archive) throws IOException {
+    static ByteBuffer mapChunks(FlexArchive archive, WorldMap world) throws IOException {
         if (archive.count != WorldMap.ENTRY_COUNT) {
-            throw new IOException("Expected U7MAP, 144 IFIX and 144 IREG slots in " + game.worldMap.archive);
+            throw new IOException("Expected U7MAP, 144 IFIX and 144 IREG slots in " + world.archive);
         }
         ByteBuffer map = archive.required(0);
         if (map.remaining() != 73728) {
             throw new IOException("Invalid U7MAP size");
         }
+        return map;
+    }
+
+    private void loadRegions(FlexArchive archive) throws IOException {
+        ByteBuffer map = mapChunks(archive, game.worldMap);
         for (int id = 0; id < WorldMap.REGIONS; id++) {
             Region region = new Region(id);
             game.regions[id / 12][id % 12] = region;

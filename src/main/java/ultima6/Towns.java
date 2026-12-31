@@ -875,25 +875,38 @@ final class Towns extends Usecode.Session {
                     }
                 });
             }
-            case 107, 109, 111 ->
+            case 107 -> {
+                topic("cube", this::papaCellarKey);
+                if (!state.cellarKeyGiven) {
+                    topic("fish", this::papaCellarKey);
+                }
+            }
+            case 109, 111 ->
                 topic("cube", () -> {
                     state.setFlag(TOLD_ABOUT_CUBE);
-                    if (id != 107) {
-                        say("Papa keeps the key to the cellar. He is fond of fresh fish.");
-                    } else if (state.cellarKeyGiven) {
-                        say("Look in the cellar.");
-                    } else {
-                        var fish = find(Shapes.FOOD, 31, -1);
-                        if (fish == null) {
-                            say("Bring a fresh fish for my supper and I will lend thee the key.");
-                        } else if (give(641, 15, 11)) {
-                            game.inventory.consumeOne(fish);
-                            state.cellarKeyGiven = true;
-                            say("The key to the cellar is thine.");
-                        }
-                    }
+                    say("Papa keeps the key to the cellar. He is fond of fresh fish.");
                 });
         }
+    }
+
+    private void papaCellarKey() {
+        state.setFlag(TOLD_ABOUT_CUBE);
+        if (state.cellarKeyGiven) {
+            say("Look in the cellar.");
+            return;
+        }
+        // Prefer a rod catch, then trout or flounder. Prepared meals don't count.
+        for (int frame : new int[]{31, 12, 13}) {
+            var fish = find(Shapes.FOOD, frame, -1);
+            if (fish != null) {
+                if (trade(fish, 0, new ObjectEntry(641, 15), 11)) {
+                    state.cellarKeyGiven = true;
+                    say("The key to the cellar is thine.");
+                }
+                return;
+            }
+        }
+        say("Bring a fresh fish for my supper and I will lend thee the key. Trout or flounder will do.");
     }
 
     private void services(int id) {

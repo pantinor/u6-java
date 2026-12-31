@@ -5,10 +5,10 @@ package ultima6;
  * tables.
  */
 public enum WorldMap {
-    BRITANNIA(0, "britannia.dat"),
-    DUNGEONS_1(1, "dungeons1.dat"),
-    DUNGEONS_2(2, "dungeons2.dat"),
-    GARGOYLE(3, "gargoyle.dat");
+    BRITANNIA(0, "britannia.dat", "Britannia"),
+    DUNGEONS_1(1, "dungeons1.dat", "Dungeons I"),
+    DUNGEONS_2(2, "dungeons2.dat", "Dungeons II"),
+    GARGOYLE(3, "gargoyle.dat", "Gargoyle World");
 
     static final int REGIONS = GameData.REGIONS_PER_AXIS * GameData.REGIONS_PER_AXIS;
     static final int IFIX_START = 1, IREG_START = IFIX_START + REGIONS;
@@ -25,9 +25,11 @@ public enum WorldMap {
 
     final int id;
     final String archive;
+    final String label;
 
-    WorldMap(int id, String archive) {
+    WorldMap(int id, String archive, String label) {
         this.id = id;
         this.archive = archive;
+        this.label = label;
     }
 }
