@@ -6,6 +6,7 @@ import com.badlogic.gdx.audio.Music;
 import com.badlogic.gdx.utils.Disposable;
 
 final class GameAudio implements Disposable {
+
     private Preferences settings;
     private Music music;
     private String track;
@@ -18,7 +19,9 @@ final class GameAudio implements Disposable {
         settings = Gdx.app.getPreferences("ultima6-audio");
         setVolume(true, settings.getInteger("music", musicPercent));
         setVolume(false, settings.getInteger("effects", effectsPercent));
-        if (Gdx.audio == null) return;
+        if (Gdx.audio == null) {
+            return;
+        }
         effects = EffectBank.open();
     }
 
@@ -30,12 +33,18 @@ final class GameAudio implements Disposable {
         int value = Math.clamp(percent, 0, 100);
         if (musicChannel) {
             musicPercent = value;
-            if (music != null) music.setVolume(value / 100f);
+            if (music != null) {
+                music.setVolume(value / 100f);
+            }
         } else {
             effectsPercent = value;
             if (value == 0) {
-                if (ambient != null) ambient.stop();
-                if (effects != null) effects.stop();
+                if (ambient != null) {
+                    ambient.stop();
+                }
+                if (effects != null) {
+                    effects.stop();
+                }
             }
         }
     }
@@ -44,12 +53,22 @@ final class GameAudio implements Disposable {
         settings.putInteger("music", musicPercent).putInteger("effects", effectsPercent).flush();
     }
 
+    void note(int key) {
+        if (effects != null) {
+            effects.note(key, effectsPercent / 100f);
+        }
+    }
+
     void preview() {
-        if (effects != null) effects.play(EffectBank.SWING, effectsPercent / 100f);
+        if (effects != null) {
+            effects.play(EffectBank.SWING, effectsPercent / 100f);
+        }
     }
 
     void enter(GameData game) {
-        if (effects == null) return;
+        if (effects == null) {
+            return;
+        }
         effects.warmUp(game);
         ambient = new AmbientSounds(game, effects);
         currentMap = game.worldMap;
@@ -57,7 +76,9 @@ final class GameAudio implements Disposable {
     }
 
     void update(GameData game, float delta) {
-        if (ambient == null || effectsPercent == 0) return;
+        if (ambient == null || effectsPercent == 0) {
+            return;
+        }
         if (currentMap != game.worldMap) {
             ambient.stop();
             currentMap = game.worldMap;
@@ -70,15 +91,24 @@ final class GameAudio implements Disposable {
     }
 
     void leave(GameData game) {
-        game.sound = id -> {};
-        if (ambient != null) ambient.close();
+        game.sound = id -> {
+        };
+        if (ambient != null) {
+            ambient.close();
+        }
         ambient = null;
-        if (effects != null) effects.stop();
+        if (effects != null) {
+            effects.stop();
+        }
     }
 
     void playMusic(String name) {
-        if (Gdx.audio == null) return;
-        if (music != null && name.equals(track) && music.isPlaying()) return;
+        if (Gdx.audio == null) {
+            return;
+        }
+        if (music != null && name.equals(track) && music.isPlaying()) {
+            return;
+        }
         stopMusic();
         try {
             music = Gdx.audio.newMusic(Gdx.files.classpath("music/" + name + ".ogg"));
@@ -102,6 +132,8 @@ final class GameAudio implements Disposable {
     @Override
     public void dispose() {
         stopMusic();
-        if (effects != null) effects.close();
+        if (effects != null) {
+            effects.close();
+        }
     }
 }

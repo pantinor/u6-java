@@ -176,7 +176,9 @@ final class GoToDialog extends Dialog {
             TextButton button = new TextButton(world.label, style);
             button.setName("goto-world-" + world.id);
             worlds.add(button);
-            if (world == preview.world) button.setChecked(true);
+            if (world == preview.world) {
+                button.setChecked(true);
+            }
             button.addListener(new ChangeListener() {
                 @Override
                 public void changed(ChangeEvent event, Actor actor) {
@@ -192,7 +194,9 @@ final class GoToDialog extends Dialog {
     }
 
     private boolean showWorld(WorldMap world) {
-        if (world == preview.world) return true;
+        if (world == preview.world) {
+            return true;
+        }
         try {
             Preview next = new Preview(game.art, world);
             Texture texture = WorldOverview.texture(next);
@@ -468,10 +472,13 @@ final class GoToDialog extends Dialog {
         return egg.probability >= 100 ? 0xff0000ff : 0x39ff14ff;
     }
 
-    record Point(float x, float y, int color) {}
+    record Point(float x, float y, int color) {
+
+    }
 
     // Read map data without moving the party, registering objects or hatching eggs.
     static final class Preview {
+
         final WorldMap world;
         final ShapeArchive art;
         final List<Point> points = new ArrayList<>();
@@ -490,17 +497,25 @@ final class GoToDialog extends Dialog {
                 for (int row = 0; row < CHUNKS_PER_REGION; row++) {
                     for (int col = 0; col < CHUNKS_PER_REGION; col++) {
                         int chunk = terrain.getChar();
-                        if (chunk >= art.terrain.length) throw new IOException("Invalid chunk " + chunk);
+                        if (chunk >= art.terrain.length) {
+                            throw new IOException("Invalid chunk " + chunk);
+                        }
                         chunks[(cy + row) * SIDE + cx + col] = art.terrain[chunk];
                     }
                 }
                 for (var object : reader.readRegion(archive.required(WorldMap.IREG_START + region))) {
                     var egg = object.egg;
-                    if (egg == null || egg.type() != 1 || egg.probability == 0 || (egg.data1 & 0xfc) == 0) continue;
+                    if (egg == null || egg.type() != 1 || egg.probability == 0 || (egg.data1 & 0xfc) == 0) {
+                        continue;
+                    }
                     int id = egg.data3 > 0 ? egg.data3 : egg.data2 & 1023;
-                    if (id >= art.records.size()) continue;
+                    if (id >= art.records.size()) {
+                        continue;
+                    }
                     var shape = art.records.get(id);
-                    if (!shape.isNpc() && shape.monster == null) continue;
+                    if (!shape.isNpc() && shape.monster == null) {
+                        continue;
+                    }
                     points.add(new Point(cx * TILES_PER_CHUNK + object.x + .5f,
                             cy * TILES_PER_CHUNK + object.y + .5f, encounterColor(egg)));
                 }
@@ -509,12 +524,12 @@ final class GoToDialog extends Dialog {
         }
 
         Shape tileAt(int x, int y) {
-            return chunks[(y / TILES_PER_CHUNK) * SIDE + x / TILES_PER_CHUNK]
-                    [(y % TILES_PER_CHUNK) * TILES_PER_CHUNK + x % TILES_PER_CHUNK];
+            return chunks[(y / TILES_PER_CHUNK) * SIDE + x / TILES_PER_CHUNK][(y % TILES_PER_CHUNK) * TILES_PER_CHUNK + x % TILES_PER_CHUNK];
         }
     }
 
     private static final class EncounterOverlay extends Actor {
+
         private final List<Point> points;
         private final com.badlogic.gdx.scenes.scene2d.utils.Drawable pixel;
         private final Image map;

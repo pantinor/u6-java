@@ -135,7 +135,9 @@ public final class AdlibEffect {
 
     // BG uses both 60000 and 0xffff for sustained effects.
     private static boolean sustained(byte[] record) {
-        if (record == null || record.length < 60) return false;
+        if (record == null || record.length < 60) {
+            return false;
+        }
         ByteBuffer header = ByteBuffer.wrap(record).order(ByteOrder.LITTLE_ENDIAN);
         int hold = header.getChar(2);
         return header.getChar(0) == record.length && (hold == 60000 || hold == 0xffff);
@@ -144,9 +146,13 @@ public final class AdlibEffect {
     // Effect 82 doubles as a daytime call. Its sustained AdLib envelope
     // doesn't release on its own, so fade the final 100 ms explicitly.
     public static byte[] renderCall(byte[] record) {
-        if (!sustained(record)) return render(record);
+        if (!sustained(record)) {
+            return render(record);
+        }
         byte[] pcm = new AdlibEffect(record).render(TICKS / 3 + 1, 0);
-        if (pcm == null) return null;
+        if (pcm == null) {
+            return null;
+        }
         ByteBuffer samples = ByteBuffer.wrap(pcm).order(ByteOrder.LITTLE_ENDIAN);
         int end = RATE / 3, fade = RATE / 10;
         for (int i = 0; i < fade; i++) {
@@ -157,12 +163,16 @@ public final class AdlibEffect {
     }
 
     public static byte[] renderLoop(byte[] record) {
-        if (!sustained(record)) return render(record);
+        if (!sustained(record)) {
+            return render(record);
+        }
 
         // Leave the release out of the loop. Blend the last 100 ms into the
         // beginning, then wrap directly into the sample following that blend.
         byte[] pcm = new AdlibEffect(record).render(4 * TICKS + 1, 0);
-        if (pcm == null) return null;
+        if (pcm == null) {
+            return null;
+        }
         ByteBuffer samples = ByteBuffer.wrap(pcm).order(ByteOrder.LITTLE_ENDIAN);
         int end = 4 * RATE, fade = RATE / 10;
         for (int i = 0; i < fade; i++) {

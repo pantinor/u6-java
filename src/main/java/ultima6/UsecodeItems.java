@@ -34,7 +34,6 @@ final class UsecodeItems {
         final String title, mantra;
         final int rune, stone, altar, face, learned, freed, meditation, str, dex, intel;
 
-
         Virtue(int rune, int stone, int altar, int face, String mantra, int learned, int freed,
                 int meditation, int str, int dex, int intel) {
             title = name();
@@ -131,7 +130,7 @@ final class UsecodeItems {
             }
             say(virtue.mantra + "... " + virtue.mantra + "... " + virtue.mantra + "...",
                     name + " has reached level " + n.level + "."
-                            + (Progression.ready(n) ? " Another level awaits at a shrine." : ""));
+                    + (Progression.ready(n) ? " Another level awaits at a shrine." : ""));
         }
     }
 
@@ -676,6 +675,7 @@ final class UsecodeItems {
             case 1165:
                 return game.usecode.flag(LEARNED_STONES) ? "You play Stones on the panpipes." : "Ask Gwenno for a lesson.";
             case 1135:
+                game.sound.accept(55);
                 return "Squeak!";
             case 760:
                 return "Those gems would fetch a high price at the glassblower in Minoc.";

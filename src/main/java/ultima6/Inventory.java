@@ -82,7 +82,9 @@ final class Inventory {
 
     int weight(ObjectEntry item) {
         int w = item instanceof Npc ? 0 : game.records.get(item.shapeIndex).weight * item.quantity;
-        if (item.corpse && game.combat.fallen(item) != null) w = 40;
+        if (item.corpse && game.combat.fallen(item) != null) {
+            w = 40;
+        }
         if (item.shapeIndex == Shapes.GOLD || item.shapeIndex == Shapes.REAGENTS) {
             w = Math.max(1, w / 10);
         }
@@ -114,7 +116,13 @@ final class Inventory {
     }
 
     boolean movable(ObjectEntry item) {
-        if (item.corpse && game.combat.fallen(item) != null) return !item.hidden && !item.fixed;
+        if (game.travel.using(item) || item.shapeIndex == 704 && game.usecode.pending.stream()
+                .anyMatch(e -> e.item() == item && e.action() == Usecode.Action.EXPLODE)) {
+            return false;
+        }
+        if (item.corpse && game.combat.fallen(item) != null) {
+            return !item.hidden && !item.fixed;
+        }
         if (game.usecode.items.isGate(item) || protectingField(item) != null) {
             return false;
         }
@@ -128,6 +136,10 @@ final class Inventory {
             return false;
         }
         ObjectEntry outer = root(item);
+        if (item instanceof Npc n && !game.members.contains(n) && (n.shapeIndex == 500 || n.shapeIndex == 1195
+                || n.shapeIndex == 727)) {
+            return game.combat.present(n) && game.collision.canReach(n);
+        }
         if (outer instanceof Npc member) {
             return game.members.contains(member) && member.body == null;
         }
@@ -153,6 +165,12 @@ final class Inventory {
     }
 
     private void detach(ObjectEntry item) {
+        if (item.shapeIndex == Shapes.MOONSTONE) {
+            game.travel.taken(item);
+        }
+        if (item.shapeIndex == Shapes.LIT_TORCH) {
+            item.shapeIndex = Shapes.TORCH;
+        }
         if (item.owner != null) {
             if (item.shapeIndex == 1234 && item.inventorySlot == Equipment.Slot.NECK.id) {
                 game.usecode.clearFlag(Usecode.WEARING_AMULET_SUBMISSION);

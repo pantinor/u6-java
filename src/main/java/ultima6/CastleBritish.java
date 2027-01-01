@@ -16,7 +16,9 @@ final class CastleBritish {
         LordBritish(GameData game, Npc npc, int minute) {
             super(game, npc, minute);
             add("name", "job", "repeat", "heal", "bye");
-            if (game.members.stream().anyMatch(member -> member.body != null)) add("resurrect");
+            if (game.members.stream().anyMatch(member -> member.body != null)) {
+                add("resurrect");
+            }
             if (npc.met) {
                 say("The noble ruler of Britannia.");
                 say("Good " + time + ", Avatar. What wouldst thou speak of?");
@@ -143,7 +145,9 @@ final class CastleBritish {
 
                 case "resurrect" -> {
                     for (var member : game.members) {
-                        if (member.body == null) continue;
+                        if (member.body == null) {
+                            continue;
+                        }
                         String error = game.combat.resurrect(member, true);
                         say(error == null ? member.name + " lives again!" : error);
                     }

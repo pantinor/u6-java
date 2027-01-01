@@ -260,10 +260,11 @@ final class StartScreen extends ScreenAdapter {
                     naming(true);
                 case 2 ->
                     app.start(Start.CASTLE);
-                case 3 -> saves = new SaveGameDialog(stage, app.panel.skin, app::load, () -> {
-                    saves = null;
-                    dismissed = true;
-                });
+                case 3 ->
+                    saves = new SaveGameDialog(stage, app.panel.skin, app::load, () -> {
+                        saves = null;
+                        dismissed = true;
+                    });
             }
         }
     }
@@ -277,7 +278,9 @@ final class StartScreen extends ScreenAdapter {
         if (Gdx.input.getInputProcessor() == stage) {
             Gdx.input.setInputProcessor(null);
         }
-        if (saves != null) saves.dispose();
+        if (saves != null) {
+            saves.dispose();
+        }
         stage.dispose();
 
         lettering.dispose();

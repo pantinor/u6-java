@@ -29,11 +29,10 @@ final class SaveGame {
         String game, name, savedAt, location;
     }
 
-
     static void write(GameData game, Path path, String name, byte[] picture) throws IOException {
         Metadata metadata = new Metadata();
         metadata.game = "ULTIMA_VI";
-        metadata.formatVersion = 1;
+        metadata.formatVersion = 2;
         metadata.name = name;
         metadata.savedAt = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"));
         metadata.minutes = game.simulation.gameMinutes();
@@ -46,7 +45,9 @@ final class SaveGame {
             try (var zip = new ZipOutputStream(new BufferedOutputStream(Files.newOutputStream(temp)))) {
                 zip.setLevel(Deflater.BEST_SPEED);
                 put(zip, "metadata.json", json().toJson(metadata).getBytes(UTF_8));
-                if (picture != null) put(zip, "screenshot.png", picture);
+                if (picture != null) {
+                    put(zip, "screenshot.png", picture);
+                }
                 zip.putNextEntry(new ZipEntry("world.bin"));
                 var out = new DataOutputStream(new BufferedOutputStream(zip));
                 WorldSave.write(game, out);
@@ -69,7 +70,7 @@ final class SaveGame {
             }
             var crc = new CRC32();
             try (var in = new DataInputStream(new BufferedInputStream(new CheckedInputStream(zip.getInputStream(entry), crc)))) {
-                GameData game = WorldSave.read(art, in);
+                GameData game = WorldSave.read(art, in, metadata.formatVersion);
                 if (in.read() != -1 || crc.getValue() != entry.getCrc()
                         || game.simulation.gameMinutes() != metadata.minutes || game.members.size() != metadata.partySize) {
                     game.close();
@@ -120,7 +121,7 @@ final class SaveGame {
 
     private static Metadata metadata(ZipFile zip) throws IOException {
         Metadata m = json().fromJson(Metadata.class, new String(bytes(zip, "metadata.json"), UTF_8));
-        if (m.formatVersion != 1 || !"ULTIMA_VI".equals(m.game) || m.savedAt == null || m.location == null || m.name == null || m.name.length() > 64) {
+        if (m.formatVersion < 1 || m.formatVersion > 2 || !"ULTIMA_VI".equals(m.game) || m.savedAt == null || m.location == null || m.name == null || m.name.length() > 64) {
             throw new IOException("Unsupported save format");
         }
         return m;

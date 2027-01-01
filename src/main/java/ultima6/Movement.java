@@ -43,6 +43,9 @@ final class Movement {
         Direction direction = Direction.direction(dx, dy);
         int nx = game.avatar.x + direction.dx, ny = game.avatar.y + direction.dy;
         game.facing = direction.standingFrame();
+        if (game.travel.aboard() && !game.travel.riding()) {
+            return game.travel.move(nx, ny);
+        }
         int lift = game.collision.step(game.avatar, game.avatar.x, game.avatar.y, game.avatar.z, direction, false);
         if (lift < 0) {
             stand();
@@ -50,7 +53,7 @@ final class Movement {
         }
         int followX = game.avatar.x, followY = game.avatar.y, oldZ = game.avatar.z;
         game.place(game.avatar, nx, ny, lift);
-        if (game.usecode.items.enterGate() || game.eggs.moved(followX, followY, oldZ)) {
+        if (game.travel.cross() || game.usecode.items.enterGate() || game.eggs.moved(followX, followY, oldZ)) {
             relocated = true;
             cancel();
             stand();

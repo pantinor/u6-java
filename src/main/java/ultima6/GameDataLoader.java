@@ -73,7 +73,9 @@ final class GameDataLoader {
                 }
                 Chunk placed = new Chunk(id, i, chunk, game.art.terrain[chunk]);
                 region.chunks[i / 16][i % 16] = placed;
-                if (!populate) continue;
+                if (!populate) {
+                    continue;
+                }
                 for (int index : game.art.terrainObjects[chunk]) {
                     Shape tile = placed.shapes[index];
                     ObjectEntry terrain = new ObjectEntry(tile.shapeIndex, tile.frameIndex);

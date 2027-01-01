@@ -15,7 +15,8 @@ final class GameData implements AutoCloseable {
     static final int SIZE = REGIONS_PER_AXIS * CHUNKS_PER_REGION * TILES_PER_CHUNK;
     static final int WIDTH = Ultima6.MAP_VIEWPORT_DIM / 2, HEIGHT = WIDTH;
     final ShapeArchive art;
-    java.util.function.IntConsumer sound = id -> {};
+    java.util.function.IntConsumer sound = id -> {
+    };
     final List<ShapeRecord> records;
     Region[][] regions = new Region[REGIONS_PER_AXIS][REGIONS_PER_AXIS];
     final List<Npc> npcs;
@@ -25,6 +26,8 @@ final class GameData implements AutoCloseable {
     final Progression progression = new Progression(this);
     final CombatSystem combat = new CombatSystem(this);
     final EggHatcher eggs = new EggHatcher(this);
+    final ObjectUse objectUse = new ObjectUse(this);
+    final Travel travel = new Travel(this);
     final int startMinute;
     final Usecode usecode;
     final Inventory inventory;
@@ -60,8 +63,11 @@ final class GameData implements AutoCloseable {
         members = new ArrayList<>(worldMap == WorldMap.BRITANNIA
                 ? List.of(avatar, npcs.get(3), npcs.get(1), npcs.get(4)) : List.of(avatar));
         for (Npc npc : npcs) {
-            if (restoring) npc.contents.clear();
-            else register(npc);
+            if (restoring) {
+                npc.contents.clear();
+            } else {
+                register(npc);
+            }
         }
         inventory = new Inventory(this);
         usecode = new Usecode(this);
@@ -120,6 +126,12 @@ final class GameData implements AutoCloseable {
     }
 
     boolean travelTo(WorldMap map, int x, int y, int z) {
+        if (travel.aboard()) {
+            if (avatar.hp > 0) {
+                return false;
+            }
+            travel.leave();
+        }
         if (map == null || !NavigationMap.inside(x, y) || z < 0 || z >= 28) {
             return false;
         }

@@ -37,9 +37,11 @@ final class NpcLoader {
         var npcs = NpcData.create();
         npcs.forEach(Progression::initializeMagic);
         for (var npc : npcs) {
-            if (Magic.enemyCaster(npc) && npc.magic == 0) npc.magic = npc.mana = npc.intelligence;
+            if (Magic.enemyCaster(npc) && npc.magic == 0) {
+                npc.magic = npc.mana = npc.intelligence;
+            }
         }
-        // teleportCastle.uc resumes these schedules at 9 AM before residents are placed.
+
         if (map == WorldMap.BRITANNIA) {
             for (int id : new int[]{35, 139, 148}) {
                 var npc = npcs.get(id);
@@ -78,11 +80,11 @@ final class NpcLoader {
 
     static void populate(GameData game) throws IOException {
         populateResidents(game);
-        // teleportCastle.uc and intro_functions.uc relocate the actual actors.
+
         if (game.worldMap != WorldMap.BRITANNIA && game.worldMap != WorldMap.DUNGEONS_1) {
             return;
         }
-        // Leave room for Shamino's northwest-facing sprite beside the Avatar.
+
         int[][] starts = game.worldMap == WorldMap.BRITANNIA ? new int[][]{{935, 1071}, {938, 1072}, {934, 1074}, {932, 1072}}
                 : new int[][]{{891, 153}};
         for (int i = 0; i < game.members.size(); i++) {
@@ -108,7 +110,6 @@ final class NpcLoader {
         }
     }
 
-    // A missing time slot inherits the last applicable entry, including yesterday.
     static ScheduleEntry scheduleAt(Npc npc, int minutes) {
         int period = Math.floorDiv(minutes, 180);
         ScheduleEntry best = null;

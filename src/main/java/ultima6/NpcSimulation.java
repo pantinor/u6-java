@@ -77,10 +77,14 @@ final class NpcSimulation implements AutoCloseable {
         seconds = save.time(seconds);
         tick = save.time(tick);
         save.objects(furniture);
-        if (save.reading && game.usecode.flag(Usecode.GYPSY_TIMER_STARTED)) installCaravanSchedules();
+        if (save.reading && game.usecode.flag(Usecode.GYPSY_TIMER_STARTED)) {
+            installCaravanSchedules();
+        }
         for (State s : states) {
             int daily = save.number(s.actor.timetable.indexOf(s.daily));
-            if (save.reading && daily >= 0) s.daily = s.actor.timetable.get(daily);
+            if (save.reading && daily >= 0) {
+                s.daily = s.actor.timetable.get(daily);
+            }
             s.x = save.number(s.x);
             s.y = save.number(s.y);
             s.phase = save.number(s.phase);
@@ -241,6 +245,10 @@ final class NpcSimulation implements AutoCloseable {
         int recovered = minute / 10 - previous / 10;
         if (recovered > 0) {
             for (Npc n : game.members) {
+                if (n.hp > 0 && n.hp < n.strength && ObjectUse.wearing(n, 298)) {
+                    n.hp = Math.min(n.strength, n.hp + recovered);
+                    game.combat.partyChanged = true;
+                }
                 if (n.hp > 0 && n.mana < n.magic) {
                     n.mana = Math.min(n.magic, n.mana + recovered);
                     game.combat.partyChanged = true;

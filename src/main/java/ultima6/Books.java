@@ -3,9 +3,6 @@ package ultima6;
 import java.util.List;
 import ultima6.GameData.ObjectEntry;
 
-/**
- * Literal pages indexed by the two book shapes and IREG quality.
- */
 final class Books {
 
     private static final List<String> UNKNOWN = List.of("No readable text is available for this volume.");

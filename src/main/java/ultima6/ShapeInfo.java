@@ -75,11 +75,16 @@ final class ShapeInfo {
             entry(1258, new Sound(48, 100, 1, false, -1)),
             entry(1265, new Sound(50, 100, 1, false, -1)));
 
+    // U7 STATIC/TFA.DAT, animation type 5. The conversion's expanded shape
+    // records replace the original packed animation table at offset 3072.
+    private static final Animation WATER_LOOP = new Animation(Mode.LOOP, -1, 1, -1, 20, 0);
+
     // Negative frame counts use the full sprite. Delays are measured in animation ticks.
     private static final Map<Integer, Animation> ANIMATIONS = Map.ofEntries(
             entry(160, new Animation(Mode.LOOP, -1, 1, -1, 20, 0)),
-            entry(334, new Animation(Mode.LOOP, -1, 1, -1, 20, 0)),
-            entry(335, new Animation(Mode.LOOP, -1, 1, -1, 20, 0)),
+            entry(334, WATER_LOOP), entry(335, WATER_LOOP), entry(384, WATER_LOOP),
+            entry(780, WATER_LOOP), entry(985, WATER_LOOP),
+            entry(1008, WATER_LOOP), entry(1009, WATER_LOOP),
             entry(447, new Animation(Mode.LOOP, -1, 1, -1, 20, 0)),
             entry(768, new Animation(Mode.NON_LOOPING, -1, 1, 0, 100, 0)),
             entry(862, new Animation(Mode.LOOP, -1, 1, 1, 0, 1)),

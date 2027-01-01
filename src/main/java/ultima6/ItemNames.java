@@ -15,6 +15,18 @@ final class ItemNames {
             return ((NpcLoader.Npc) item).name;
         }
         int shape = item.shapeIndex, frame = item.frameIndex & 31;
+        if (shape == Shapes.POTION && frame < ObjectUse.POTIONS.length) {
+            return ObjectUse.POTIONS[frame] + " potion";
+        }
+        if (shape == 810 && (frame == 0 || frame == 1 || frame == 7)) {
+            return frame == 0 ? "Empty bucket" : frame == 1 ? "Bucket of water" : "Bucket of milk";
+        }
+        if (shape == 681 && (frame == 0 || frame == 8)) {
+            return frame == 8 ? "Jar of honey" : "Empty jar";
+        }
+        if (ObjectUse.churn(item)) {
+            return "Butter churn";
+        }
         if (shape == Shapes.RUNE || shape == Shapes.MOONSTONE) {
             for (var virtue : UsecodeItems.Virtue.values()) {
                 if (shape == Shapes.RUNE && frame == virtue.rune) {

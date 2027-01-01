@@ -31,11 +31,13 @@ final class CombatResolver {
                 durations.put(new Effect(actor, save.count(0, 65535)),
                         new TimedEffect(save.npc(null), save.number(0)));
             }
-        } else for (var entry : durations.entrySet()) {
-            save.npc(entry.getKey().actor);
-            save.number(entry.getKey().flag);
-            save.npc(entry.getValue().source);
-            save.number(entry.getValue().ticks);
+        } else {
+            for (var entry : durations.entrySet()) {
+                save.npc(entry.getKey().actor);
+                save.number(entry.getKey().flag);
+                save.npc(entry.getValue().source);
+                save.number(entry.getValue().ticks);
+            }
         }
     }
 

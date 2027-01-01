@@ -60,7 +60,9 @@ final class WorldCollision {
         for (int oy = y; oy <= y + 16 && oy < GameData.SIZE; oy += 16) {
             for (int ox = x; ox <= x + 16 && ox < GameData.SIZE; ox += 16) {
                 for (var o : game.chunkAt(ox, oy).objects) {
-                    if (o.hidden || o instanceof Npc || o.z >= 28 || game.usecode.items.isGate(o)) {
+                    // Parked raft artwork extends over the shore. Keep the underlying water and land collision.
+                    if (o.hidden || o instanceof Npc || o.z >= 28 || game.usecode.items.isGate(o)
+                            || game.travel.buried(o) || o.shapeIndex == 1241) {
                         continue;
                     }
                     var info = game.records.get(o.shapeIndex);
@@ -162,7 +164,7 @@ final class WorldCollision {
         return true;
     }
 
-    private boolean blocksReach(int x, int y, int z, ObjectEntry ignore) {
+    boolean blocksReach(int x, int y, int z, ObjectEntry ignore) {
         for (int cy = y / 16; cy <= y / 16 + 1 && cy < SIDE; cy++) {
             for (int cx = x / 16; cx <= x / 16 + 1 && cx < SIDE; cx++) {
                 for (var o : game.chunkAt(cx * 16, cy * 16).objects) {
@@ -175,7 +177,7 @@ final class WorldCollision {
                         continue;
                     }
                     if (r.isDoor() && (o.frameIndex & 3) == 1 || game.usecode.items.isGate(o)
-                            || game.inventory.movable(o)) {
+                            || game.travel.buried(o) || o.shapeIndex == 1241 || game.inventory.movable(o)) {
                         continue;
                     }
                     return true;

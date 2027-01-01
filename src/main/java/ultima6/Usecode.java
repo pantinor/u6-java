@@ -364,10 +364,13 @@ final class Usecode {
         item.hidden = true;
     }
 
-    enum Action { CLOSE_GATE, FIRE, BAKE, REMOVE, SHERRY, MESSAGE, CALLBACK }
+    enum Action {
+        CLOSE_GATE, FIRE, BAKE, REMOVE, SHERRY, MESSAGE, CALLBACK, EXPLODE, RESET
+    }
 
     record Delayed(WorldMap map, double due, Action action, ObjectEntry item, ObjectEntry source,
-                   int frame, String message, Runnable callback) {
+            int frame, String message, Runnable callback) {
+
     }
 
     final ArrayDeque<Delayed> pending = new ArrayDeque<>();
@@ -388,19 +391,30 @@ final class Usecode {
     private void run(Delayed event) {
         var item = event.item;
         switch (event.action) {
+            case EXPLODE ->
+                game.objectUse.blast(item);
+            case RESET ->
+                item.frameIndex = event.frame;
             case CLOSE_GATE -> {
-                if (items.isGate(item)) items.closeGate();
+                if (items.isGate(item)) {
+                    items.closeGate();
+                }
             }
             case FIRE -> {
                 if (!item.hidden && item.shapeIndex == 825) {
                     new ItemInteraction(game).change(item, event.frame == 0 ? 224 : 825, event.frame);
                 }
             }
-            case BAKE -> game.eggs.bake(item, event.source);
-            case REMOVE -> remove(item);
-            case SHERRY -> game.eggs.returnSherry(item);
-            case MESSAGE -> game.eggs.notice = event.message;
-            case CALLBACK -> event.callback.run();
+            case BAKE ->
+                game.eggs.bake(item, event.source);
+            case REMOVE ->
+                remove(item);
+            case SHERRY ->
+                game.eggs.returnSherry(item);
+            case MESSAGE ->
+                game.eggs.notice = event.message;
+            case CALLBACK ->
+                event.callback.run();
         }
     }
 

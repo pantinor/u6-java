@@ -33,6 +33,9 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
     private int px, py, tileX, tileY;
     private boolean inside;
     private SaveGameDialog saves;
+    private ItemPrompt prompt;
+    private AreaPeek peek;
+    private ObjectEntry instrument;
     private float delay;
     private ObjectEntry targetingItem;
     private Magic.Cast casting;
@@ -79,6 +82,25 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
         try {
             if (dismissed) {
                 dismissed = false;
+            } else if (prompt != null) {
+                if (pressed(Keys.ESCAPE) || prompt.question() && pressed(Keys.N)) {
+                    prompt.cancel();
+                } else if (pressed(Keys.ENTER) || pressed(Keys.NUMPAD_ENTER) || prompt.question() && pressed(Keys.Y)) {
+                    prompt.submit();
+                }
+            } else if (peek != null) {
+                viewKeys(delta);
+            } else if (instrument != null) {
+                if (pressed(Keys.ESCAPE)) {
+                    instrument = null;
+                    panel.notice("");
+                } else {
+                    for (int key = 0; key < 8; key++) {
+                        if (pressed(Keys.NUM_1 + key)) {
+                            app.audio.note(key);
+                        }
+                    }
+                }
             } else if (modal()) {
                 dialogKeys(click);
             } else if (session != null) {
@@ -91,10 +113,17 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
                     castAt(hit() instanceof ObjectEntry item ? item : null);
                 }
             } else if (targetingItem != null) {
-                chooseTarget(click);
+                chooseTarget(click || targetingItem.shapeIndex == Shapes.POTION
+                        && Gdx.input.isButtonJustPressed(Buttons.LEFT));
+            } else if (held == null && pressed(Keys.P) && game.avatar.hp > 0) {
+                stop();
+                peek = new AreaPeek(game, game.avatar.x, game.avatar.y);
+                peek.open(panel, false);
             } else if (held == null && ("save".equals(command) || pressed(Keys.F2) || pressed(Keys.F3)
                     || pressed(Keys.F5) || pressed(Keys.F9))) {
-                if (saveRequest()) return;
+                if (saveRequest()) {
+                    return;
+                }
             } else if (pressed(Keys.ESCAPE) && held == null) {
                 app.menu();
                 return;
@@ -160,7 +189,9 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
 
     private void castAt(ObjectEntry target) {
         String result = casting.cast(game, target);
-        if (casting.caster().castDelay > 0) game.awaitingFirstMove = false;
+        if (casting.caster().castDelay > 0) {
+            game.awaitingFirstMove = false;
+        }
         casting = null;
         panel.party(game, game.art);
         panel.notice(result);
@@ -188,6 +219,19 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
         if (!click) {
             return;
         }
+        if (targetingItem.shapeIndex == 702 || ObjectUse.targeted(targetingItem.shapeIndex)) {
+            ObjectEntry targetItem = picked instanceof ObjectEntry item ? item : null;
+            if (targetingItem.shapeIndex == 702 && inside) {
+                panel.notice(game.objectUse.fire(targetingItem, tileX, tileY));
+            } else if (targetingItem.shapeIndex != 702 && (inside || targetItem != null)) {
+                panel.notice(game.objectUse.target(targetingItem, targetItem, inside ? tileX : -1, inside ? tileY : -1));
+            } else {
+                return;
+            }
+            targetingItem = null;
+            app.upload(game, game.roofs);
+            return;
+        }
         if (targetingItem.shapeIndex == 662) {
             if (inside) {
                 panel.notice(items.fish(targetingItem, tileX, tileY));
@@ -203,8 +247,10 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
             return;
         }
         if (targetingItem.shapeIndex == Shapes.MOONSTONE) {
-            panel.notice(items.insert(targetingItem, picked instanceof ObjectEntry item ? item : null));
+            panel.notice(picked instanceof ObjectEntry item && UsecodeItems.cube(item)
+                    ? items.insert(targetingItem, item) : inside ? game.travel.bury(targetingItem, tileX, tileY) : "Choose open ground.");
             targetingItem = null;
+            app.upload(game, game.roofs);
             return;
         }
         var field = inside ? game.renderer.pickField(px, py) : null;
@@ -256,11 +302,16 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
                 castAt(casting.caster());
             } else {
                 String prompt = switch (casting.spell().target) {
-                    case FOE -> "Select an enemy";
-                    case LOCK -> "Select a magical lock";
-                    default -> "Select a party member";
+                    case FOE ->
+                        "Select an enemy";
+                    case LOCK ->
+                        "Select a magical lock";
+                    default ->
+                        "Select a party member";
                 };
-                if (casting.spell() == Magic.Spell.RESURRECT) prompt = "Select a body or fallen companion";
+                if (casting.spell() == Magic.Spell.RESURRECT) {
+                    prompt = "Select a body or fallen companion";
+                }
                 panel.notice(casting.spell().label + " - " + prompt + ". Esc to cancel.");
             }
         } else {
@@ -299,6 +350,108 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
         movement.stand();
     }
 
+    private void ask(String title, String hint, java.util.function.Consumer<String> action) {
+        prompt = new ItemPrompt(panel, title, null, hint, value -> {
+            prompt = null;
+            dismissed = true;
+            panel.notice("");
+            if (value != null) {
+                action.accept(value);
+            }
+        });
+    }
+
+    private String useObject(ObjectEntry item) {
+        stop();
+        switch (item.shapeIndex) {
+            case 1258:
+                ask("Make a wish?", null, yes -> ask("Wish for...", "Enter your wish",
+                        wish -> panel.notice(game.objectUse.wish(item, wish))));
+                return "";
+            case 268, 1266:
+                prompt = new ItemPrompt(panel, game.avatar.name, panel.portrait(game.art, 0), null, v -> {
+                    prompt = null;
+                    dismissed = true;
+                });
+                return "You see your reflection.";
+            case 702:
+                targetingItem = item;
+                return "Aim along a row or column. Click to fire. Esc cancels.";
+            case 689, 690, 692, 745, 1165:
+                instrument = item;
+                String hint = item.shapeIndex == 1165 ? game.usecode.items.use(item) : ItemNames.name(item);
+                return hint + "   Play with 1-8. Esc to stop.";
+            case 729:
+                if (item.frameIndex == 1) {
+                    return game.usecode.items.use(item);
+                }
+                if (game.combat.random.nextInt(30) < (45 - game.avatar.intelligence) / 2) {
+                    game.combat.resolver.damage(null, game.avatar, 1 + game.combat.random.nextInt(10), Equipment.Damage.MAGIC.id);
+                    return "The crystal shocks thee!";
+                }
+                ask("Crystal ball", "Map coordinates X, Y or 12N 20W", input -> {
+                    int[] point = ObjectUse.coordinates(input);
+                    if (point == null) {
+                        panel.notice("Invalid coordinates.");
+                    } else {
+                        panel.notice(look(point[0], point[1]));
+                    }
+                });
+                return "";
+            case 760:
+                if (!game.usecode.items.carried(item)) {
+                    return game.usecode.items.use(item);
+                }
+                if (!game.inventory.movable(item)) {
+                    return "This gem is fixed in place.";
+                }
+                ask("Use one gem to survey the area?", null, yes -> {
+                    game.inventory.consumeOne(item);
+                    panel.notice(look(game.avatar.x, game.avatar.y));
+                });
+                return "";
+            case 744:
+                return look(game.avatar.x, game.avatar.y);
+            default:
+                return game.objectUse.use(item);
+        }
+    }
+
+    private String look(int x, int y) {
+        peek = new AreaPeek(game, x, y);
+        peek.open(panel, true);
+        return "";
+    }
+
+    private void closePeek() {
+        if (peek != null) {
+            peek.close();
+        }
+        peek = null;
+    }
+
+    private void viewKeys(float delta) throws IOException {
+        if (pressed(Keys.ESCAPE) || pressed(Keys.ENTER) || Gdx.input.isButtonJustPressed(Buttons.RIGHT)
+                || !peek.remote() && !Gdx.input.isKeyPressed(Keys.P)) {
+            closePeek();
+            return;
+        }
+        if (!peek.remote()) {
+            update(delta, false, null);
+            if (session != null || game.avatar.hp <= 0) {
+                closePeek();
+            } else {
+                peek.update(delta);
+            }
+            return;
+        }
+        int dx = (pressed(Keys.RIGHT) ? 1 : 0) - (pressed(Keys.LEFT) ? 1 : 0);
+        int dy = (pressed(Keys.DOWN) ? 1 : 0) - (pressed(Keys.UP) ? 1 : 0);
+        if (dx != 0 || dy != 0) {
+            peek.pan(dx * 8, dy * 8);
+        }
+    }
+
     private void activate(ObjectEntry item) throws IOException {
         if (!game.inventory.reachable(item)) {
             panel.notice("Out of reach.");
@@ -310,6 +463,8 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
             return;
         } else if (game.usecode.items.isGate(item)) {
             message = game.usecode.items.enterGate() ? "You pass through the moongate." : "Step closer to the gate.";
+        } else if (ObjectUse.fixture(item) || item.shapeIndex == 760 || item.shapeIndex == 729) {
+            message = useObject(item);
         } else if (UsecodeItems.shrine(item.shapeIndex)) {
             session = game.usecode.items.meditate(item);
             if (session != null) {
@@ -406,7 +561,7 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
         }
 
         stop();
-        if (!inside || item == null || item instanceof Npc) {
+        if (!inside || item == null || item instanceof Npc && !ObjectUse.fixture(item)) {
             actions.reset();
         }
         if (item instanceof Npc n && n.body != null) {
@@ -434,6 +589,13 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
                 reach = 1;
             }
             movement.walkTo(n.x, n.y, reach);
+        } else if (item instanceof Npc n && (n.shapeIndex == 500 || n.shapeIndex == 1195 || n.shapeIndex == 727)
+                && !game.members.contains(n)) {
+            if (actions.twice(n, game.renderer, mouse.x, mouse.y)) {
+                approach(n);
+            } else {
+                panel.notice(ItemNames.name(n) + "   Double-click to use.");
+            }
         } else if (item instanceof Npc n && n.id < 0) {
             panel.notice(n.name + " (" + n.hp + " HP)");
         } else if (item instanceof Npc) {
@@ -495,16 +657,29 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
         if (event != null) {
             panel.notice(event);
         }
-        if (pressed(Keys.ESCAPE)) {
+        if (peek != null) {
+            walk(delta);
+        } else if (pressed(Keys.ESCAPE)) {
             held = null;
             game.renderer.dragged = null;
             dirty |= dragging;
             actions.reset();
             dragging = false;
+        } else if (held == null && game.travel.aboard() && pressed(Keys.B)) {
+            stop();
+            panel.notice(game.travel.disembark());
+            dirty = true;
+        } else if (held == null && game.travel.flying() && pressed(Keys.F)) {
+            panel.notice(game.travel.turnWind());
+        } else if (game.travel.aboard() && !game.travel.riding()) {
+            walk(delta);
         } else if (held == null && (pressed(Keys.M) || "spellbook".equals(command))) {
             var book = Magic.book(game);
-            if (book == null) panel.notice("Carry a spellbook first.");
-            else openSpellbook(book);
+            if (book == null) {
+                panel.notice("Carry a spellbook first.");
+            } else {
+                openSpellbook(book);
+            }
         } else if (held == null && pressed(Keys.C)) {
             stop();
             String mode = game.combat.toggle();
@@ -592,7 +767,7 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
             if (notice != null) {
                 panel.notice(notice);
             }
-            delay = Movement.STEP_SECONDS * (d.dx != 0 && d.dy != 0 ? 1.414f : 1);
+            delay = game.travel.stepTime(d) * (d.dx != 0 && d.dy != 0 ? 1.414f : 1);
         } else {
             dirty |= game.step != 0;
             if (!game.combat.busy(game.avatar) || game.step != 0) {
@@ -620,7 +795,8 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
     }
 
     private boolean modal() {
-        return inventory != null || stats != null || goTo != null || pages != null;
+        return inventory != null || stats != null || goTo != null || pages != null || prompt != null
+                || peek != null || instrument != null;
     }
 
     private void dialogKeys(boolean click) {
@@ -708,11 +884,24 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
     }
 
     @Override
+    public void pause() {
+        closePeek();
+    }
+
+    @Override
     public void hide() {
-        if (saves != null) saves.dispose();
+        closePeek();
+        if (prompt != null) {
+            prompt.cancel();
+        }
+        if (saves != null) {
+            saves.dispose();
+        }
         app.audio.leave(game);
         closeDialog();
-        if (Gdx.input.getInputProcessor() == panel.stage) Gdx.input.setInputProcessor(null);
+        if (Gdx.input.getInputProcessor() == panel.stage) {
+            Gdx.input.setInputProcessor(null);
+        }
     }
 
     private void read(ObjectEntry item) {
@@ -727,7 +916,9 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
 
     private void openSpellbook(ObjectEntry book) {
         stop();
-        if (inventory != null) inventory.dismiss();
+        if (inventory != null) {
+            inventory.dismiss();
+        }
         session = new SpellMenu(game, book);
         panel.conversation(game.art, session);
     }
@@ -742,15 +933,27 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
                 openSpellbook(item);
                 return "";
             case USE:
+                if (ObjectUse.portable(item.shapeIndex) || item.shapeIndex == 681 || ObjectUse.churn(item)) {
+                    if (!game.usecode.items.carried(item)) {
+                        return "Carry this item first.";
+                    }
+                    stop();
+                    inventory.dismiss();
+                    panel.notice(useObject(item));
+                    app.upload(game, game.roofs);
+                    return null;
+                }
                 return game.usecode.items.use(item);
             case CUBE:
                 return game.usecode.items.useCube(item);
             case STONE:
-                for (var member : game.members) {
-                    for (int shape : new int[]{UsecodeItems.CUBE, 786}) {
-                        var cube = source.find(member, shape, -1, -1);
-                        if (cube != null) {
-                            return game.usecode.items.insert(item, cube);
+                if (Gdx.input == null || !Gdx.input.isKeyPressed(Keys.SHIFT_LEFT) && !Gdx.input.isKeyPressed(Keys.SHIFT_RIGHT)) {
+                    for (var member : game.members) {
+                        for (int shape : new int[]{UsecodeItems.CUBE, 786}) {
+                            var cube = source.find(member, shape, -1, -1);
+                            if (cube != null) {
+                                return game.usecode.items.insert(item, cube);
+                            }
                         }
                     }
                 }
@@ -767,10 +970,12 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
                 stop();
                 inventory.dismiss();
                 targetingItem = item;
-                panel.notice(action == ItemInteraction.Action.TOOL ? "Select a target. Esc to cancel."
-                        : action == ItemInteraction.Action.STONE ? "Select the Vortex Cube. Esc to cancel."
-                                : action == ItemInteraction.Action.ORB ? "Choose a destination. Esc to cancel."
-                                        : "Select the shrine's force field. Esc to cancel.");
+                panel.notice(item.shapeIndex == Shapes.POTION ? "Choose a party portrait or companion. Esc to cancel."
+                        : item.shapeIndex == 641 || item.shapeIndex == 627 ? "Choose a nearby door or chest. Esc to cancel."
+                                : action == ItemInteraction.Action.TOOL ? "Select a target. Esc to cancel."
+                                        : action == ItemInteraction.Action.STONE ? "Select the Vortex Cube or nearby ground to bury. Esc to cancel."
+                                                : action == ItemInteraction.Action.ORB ? "Choose a destination. Esc to cancel."
+                                                        : "Select the shrine's force field. Esc to cancel.");
                 return null;
             case FOOD:
                 source.eat(item, (Npc) source.holder);

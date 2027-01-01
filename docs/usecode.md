@@ -1,5 +1,7 @@
 # U6 Usecode audit
 
+See [Object interactions and area peek](object-interactions.md) for current controls and map adaptations, and the [Nuvie comparison](nuvie-usecode-audit.md) for the earlier baseline. The inventory below covers the U7 conversion mod.
+
 The [source index](usecode-index.md) lists script files, function names, explicit bindings and dependencies. The [machine-readable inventory](usecode.json) records source locations, calls, identifiers and flag references. Both are development aids. The game runs Java handlers and has no dependency on the mod's source directory or the U7 project.
 
 Regenerate both files from the repository root with Node.js.

@@ -39,7 +39,17 @@ final class ItemInteraction {
         if (loot) {
             return Action.TAKE;
         }
-        if (item.spellbook != null) return Action.SPELLBOOK;
+        if (item.spellbook != null) {
+            return Action.SPELLBOOK;
+        }
+        if (ObjectUse.targeted(item.shapeIndex) && (explicit || item.shapeIndex == 641
+                || item.shapeIndex == 627 || item.shapeIndex == Shapes.POTION || inventory.readied(item))) {
+            return Action.TOOL;
+        }
+        if (ObjectUse.portable(item.shapeIndex) || ObjectUse.churn(item)
+                || item.shapeIndex == 681 && item.frameIndex == 8) {
+            return Action.USE;
+        }
         if (UsecodeItems.tool(item.shapeIndex) && (item.shapeIndex != 675 || item.frameIndex == 0)) {
             boolean equip = item.shapeIndex == 594
                     || item.shapeIndex == 662 && item != game.avatar.equipped(Equipment.Slot.HAND);
@@ -156,6 +166,9 @@ final class ItemInteraction {
     }
 
     boolean actionable(ObjectEntry item) {
+        if (ObjectUse.fixture(item)) {
+            return true;
+        }
         if (UsecodeItems.usable(item.shapeIndex)) {
             return true;
         }
@@ -196,7 +209,22 @@ final class ItemInteraction {
     }
 
     static int pairedDoor(int shape) {
-        return shape == 270 ? 376 : shape == 376 ? 270 : shape == 432 ? 433 : shape == 433 ? 432 : -1;
+        return switch (shape) {
+            case 270 ->
+                376;
+            case 376 ->
+                270;
+            case 432 ->
+                433;
+            case 433 ->
+                432;
+            case 828 ->
+                845;
+            case 845 ->
+                828;
+            default ->
+                -1;
+        };
     }
 
     boolean openForNpc(ObjectEntry door) {
@@ -226,6 +254,9 @@ final class ItemInteraction {
 
     private String swing(ObjectEntry item) {
         int frame = item.frameIndex;
+        if ((item.shapeIndex == 828 || item.shapeIndex == 845) && !ObjectUse.fixture(item)) {
+            return "This grate needs a mechanism.";
+        }
         int paired = pairedDoor(item.shapeIndex);
         if (paired < 0) {
             return "This needs a special mechanism.";

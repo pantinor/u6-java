@@ -19,6 +19,69 @@ public class WorldSystemsTest {
     }
 
     @Test
+    public void waterCyclesOnlyItsU7Highlights() throws IOException {
+        try (var g = castle()) {
+            var camera = g.renderer;
+            camera.look(100, 100);
+            // Isolate the underlying ocean tiles from independently animated waves.
+            for (int y = 48; y <= 144; y += 16) {
+                for (int x = 48; x <= 144; x += 16) {
+                    for (var o : g.chunkAt(x, y).objects) o.hidden = true;
+                }
+            }
+            int[] before = new int[WIDTH * HEIGHT], after = new int[before.length];
+            int[] palette = g.art.palettes[0].colors.clone();
+            camera.render(before, false);
+            assertTrue(camera.advance(.1f));
+            camera.render(after, false);
+            int changed = 0;
+            for (int i = 0; i < before.length; i++) {
+                if (before[i] == after[i]) continue;
+                changed++;
+                boolean rotated = false;
+                for (int k = 0; k < 8; k++) {
+                    if (before[i] == palette[224 + k] && after[i] == palette[224 + ((k + 7) & 7)]) rotated = true;
+                }
+                assertTrue(rotated);
+            }
+            assertTrue(changed > 0);
+            for (int i = 1; i < 8; i++) camera.advance(.1f);
+            camera.render(after, false);
+            assertTrue(Arrays.equals(before, after));
+            assertTrue(Arrays.equals(palette, g.art.palettes[0].colors));
+        }
+    }
+
+    @Test
+    public void oceanWavesAreStaggeredAndSurfStaysAligned() throws IOException {
+        try (var g = castle()) {
+            var sprites = new ObjectRendering(g, g.renderer);
+            var a = put(g, 384, 104, 104, 0);
+            var b = put(g, 384, 110, 107, 0);
+            var left = put(g, 834, 100, 100, 0);
+            var right = put(g, 834, 108, 100, 0);
+            assertSame(sprites.frameFor(a), g.art.frame(384, 0));
+            sprites.advance(.1f);
+            assertSame(sprites.frameFor(left), sprites.frameFor(right));
+            assertSame(sprites.frameFor(left), g.art.frame(834, 1));
+            boolean independent = false;
+            int previous = 0;
+            for (int i = 0; i < 60; i++) {
+                var current = sprites.frameFor(a);
+                assertSame(sprites.frameFor(a), current);
+                independent |= current != sprites.frameFor(b);
+                if (previous != 0 || current != g.art.frame(384, 0)) {
+                    previous = (previous + 1) % 17;
+                    assertSame(current, g.art.frame(384, previous));
+                }
+                sprites.advance(.1f);
+            }
+            assertTrue(independent);
+            assertEquals(a.frameIndex, 0);
+        }
+    }
+
+    @Test
     public void travelRetainsPartyAndWorldChanges() throws IOException {
         var g = castle();
         var home = g.regions;

@@ -914,22 +914,30 @@ final class Towns extends Usecode.Session {
         if (item == null) {
             say("A spellbook with the first three circles costs 50 gold. Shall I sell thee one?");
             ask(yes -> {
-                if (!yes) say("Another time, then.");
-                else if (trade(null, 50, Magic.primer(), 0)) say("Keep thy spellbook safe.");
+                if (!yes) {
+                    say("Another time, then.");
+                } else if (trade(null, 50, Magic.primer(), 0)) {
+                    say("Keep thy spellbook safe.");
+                }
             });
             return;
         }
         for (var spell : Magic.Spell.values()) {
-            if (item.spellbook.knows(spell.id)) continue;
+            if (item.spellbook.knows(spell.id)) {
+                continue;
+            }
             int circle = spell.circle;
             int price = 20 * circle;
             say("I can inscribe circle " + circle + " in " + ItemNames.name(Inventory.root(item))
                     + "'s spellbook for " + price + " gold. Shall I?");
             ask(yes -> {
-                if (!yes) say("Another time, then.");
-                else if (pay(price)) {
+                if (!yes) {
+                    say("Another time, then.");
+                } else if (pay(price)) {
                     for (var lesson : Magic.Spell.values()) {
-                        if (lesson.circle == circle) item.spellbook.learn(lesson.id);
+                        if (lesson.circle == circle) {
+                            item.spellbook.learn(lesson.id);
+                        }
                     }
                     say("The spells are written. Thou must reach level " + circle + " to cast them.");
                     add("spells");
@@ -946,8 +954,9 @@ final class Towns extends Usecode.Session {
             topic("reagents", () -> {
                 say("Five measures of each of the eight reagents for 40 gold. Agreed?");
                 ask(yes -> {
-                    if (!yes) say("Another time, then.");
-                    else if (trade(null, 40, Magic.supplies(), 0)) {
+                    if (!yes) {
+                        say("Another time, then.");
+                    } else if (trade(null, 40, Magic.supplies(), 0)) {
                         say("Here are thy reagents.");
                         add("reagents");
                     }
@@ -1058,7 +1067,9 @@ final class Towns extends Usecode.Session {
                 answers.clear();
                 int fee = 2 * price;
                 for (var patient : game.members) {
-                    if (patient.body == null) continue;
+                    if (patient.body == null) {
+                        continue;
+                    }
                     topic(patient.name, () -> {
                         say("Restore " + patient.name + " to life for " + fee + " gold?");
                         ask(yes -> {
@@ -1066,7 +1077,9 @@ final class Towns extends Usecode.Session {
                                 say("As thou wishest.");
                             } else if (funded(fee)) {
                                 String error = game.combat.resurrect(patient, true);
-                                if (error == null) debit(fee);
+                                if (error == null) {
+                                    debit(fee);
+                                }
                                 say(error == null ? patient.name + " lives again!" : error);
                             }
                         });
@@ -1173,7 +1186,9 @@ final class Towns extends Usecode.Session {
 
     private boolean deliver(ObjectEntry item) {
         for (Npc member : game.members) {
-            if (member.body != null) continue;
+            if (member.body != null) {
+                continue;
+            }
             if (game.inventory.weight(member) + game.inventory.weight(item) <= game.inventory.capacity(member)) {
                 game.register(item);
                 ObjectEntry bag = member.equipped(Equipment.Slot.BACKPACK);

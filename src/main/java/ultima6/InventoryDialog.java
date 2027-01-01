@@ -215,8 +215,11 @@ final class InventoryDialog extends Dialog {
             if (game.combat.fallen(openContainer) != null) {
                 actions.add(button("Carry body", "inventory-carry-body", () -> {
                     String error = inventory.transfer(openContainer, inventory.holder, null);
-                    if (error.isEmpty()) dismiss();
-                    else status.setText(error);
+                    if (error.isEmpty()) {
+                        dismiss();
+                    } else {
+                        status.setText(error);
+                    }
                 })).size(120, 32).padRight(6);
             }
             actions.add(button("Take All", "inventory-take-all", () -> loot(false))).size(100, 32);

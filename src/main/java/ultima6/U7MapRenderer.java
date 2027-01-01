@@ -11,6 +11,49 @@ final class U7MapRenderer {
     private final List<ObjectEntry> visible = new ArrayList<>();
     ObjectEntry dragged;
     private final GameData game;
+    private int viewX = -1, viewY, originX, originY;
+
+    private int offsetX, offsetY, viewLift;
+    int shift;
+
+    int centerX() {
+        return looking() ? viewX + offsetX : game.avatar.x;
+    }
+
+    int centerY() {
+        return looking() ? viewY + offsetY : game.avatar.y;
+    }
+
+    // Render a section of the overview with the same roof cutoff as its neighbors.
+    void section(int[] pixels, int dx, int dy, int lift) {
+        offsetX = dx - lift / 2;
+        offsetY = dy - lift / 2;
+        shift = (lift & 1) * 4;
+        viewLift = lift;
+        try {
+            render(pixels, false);
+        } finally {
+            offsetX = offsetY = shift = viewLift = 0;
+        }
+    }
+
+    boolean looking() {
+        return viewX >= 0;
+    }
+
+    void endView() {
+        viewX = -1;
+    }
+
+    void look(int x, int y) {
+        viewX = originX = x;
+        viewY = originY = y;
+    }
+
+    void pan(int dx, int dy) {
+        viewX = Math.clamp(viewX + dx, Math.max(0, originX - 40), Math.min(SIZE - 1, originX + 40));
+        viewY = Math.clamp(viewY + dy, Math.max(0, originY - 40), Math.min(SIZE - 1, originY + 40));
+    }
     private final ObjectRendering objects;
     final Visibility visibility;
 
@@ -38,6 +81,16 @@ final class U7MapRenderer {
 
     boolean advance(float delta) {
         boolean changed = objects.advance(delta);
+        int tick = objects.waterTick();
+        if (tick != waterTick) {
+            waterTick = tick;
+            // Exult rotates the eight water colors upward every 100 ms.
+            // Remap source indices before translucency and day/night lighting.
+            for (int i = 0; i < 8; i++) {
+                waterIndices[0xe0 + i] = 0xe0 + ((i - tick) & 7);
+            }
+            changed |= waterVisible;
+        }
         if (missiles.isEmpty()) {
             return changed;
         }
@@ -46,24 +99,28 @@ final class U7MapRenderer {
         return true;
     }
     private final int[] indices = new int[256];
+    private final int[] waterIndices = new int[256];
+    private int waterTick;
+    private boolean waterVisible;
     private final int[][] colors = new int[33][256];
     private final byte[] intensity = new byte[WIDTH * HEIGHT];
     private boolean shaded;
 
     U7MapRenderer(GameData game) {
         this.game = game;
-        objects = new ObjectRendering(game);
+        objects = new ObjectRendering(game, this);
         visibility = new Visibility(game);
         for (int i = 0; i < indices.length; i++) {
-            indices[i] = i;
+            indices[i] = waterIndices[i] = i;
         }
     }
 
     void render(int[] pixels, boolean roofs) {
-        int x = game.avatar.x, y = game.avatar.y;
-        lighting(game.simulation.gameMinutes());
+        int x = centerX(), y = centerY();
+        lighting(looking() ? 720 : game.simulation.gameMinutes());
         Arrays.fill(pixels, 0);
-        visibility.update(roofs);
+        visibility.update(roofs, this);
+        waterVisible = false;
         visible.clear();
         int left = Math.max(0, x - WIDTH / 16 - 12), right = Math.min(SIZE - 1, x + WIDTH / 16 + 12);
         int top = Math.max(0, y - HEIGHT / 16 - 12), bottom = Math.min(SIZE - 1, y + HEIGHT / 16 + 12);
@@ -72,13 +129,17 @@ final class U7MapRenderer {
                 Shape tile = game.tileAt(tx, ty);
                 Frame frame = game.art.frame(tile.shapeIndex, tile.frameIndex);
                 if (frame.tile) {
-                    draw(pixels, tx, ty, 0, frame);
+                    draw(pixels, tx, ty, 0, frame, tile.shapeIndex);
                 }
             }
         }
         for (int cy = top / 16; cy <= bottom / 16; cy++) {
             for (int cx = left / 16; cx <= right / 16; cx++) {
                 for (ObjectEntry s : game.chunkAt(cx * 16, cy * 16).objects) {
+                    if (game.travel.aboard() && (game.travel.using(s) || s instanceof NpcLoader.Npc
+                            && game.members.contains(s) && !game.travel.riding())) {
+                        continue;
+                    }
                     if (s != dragged && !s.hidden && s.z < visibility.getCutoffLift()) {
                         visible.add(s);
                         // A light outside the viewport can still illuminate its edge.
@@ -93,13 +154,22 @@ final class U7MapRenderer {
             }
         }
         objects.orderObjects(visible);
+        var gate = game.travel.activeGate();
         for (ObjectEntry s : visible) {
             var frame = objects.frameFor(s);
+            if (s == gate) {
+                draw(pixels, s.x, s.y, s.z, game.art.frame(779, 4), 779);
+            }
             if (game.records.get(s.shapeIndex).isTranslucent()) {
                 translucent(pixels, objects.left(s.x, s.z, frame), objects.top(s.y, s.z, frame), frame, game.art.xforms);
             } else {
-                draw(pixels, s.x, s.y, s.z, frame);
+                draw(pixels, s.x, s.y, s.z, frame, s.shapeIndex);
             }
+        }
+        if (game.travel.aboard()) {
+            var vehicle = game.art.frame(game.travel.picture(), game.travel.riding() ? game.facing : 0);
+            int vx = (game.avatar.x - x) * 8 + shift, vy = (game.avatar.y - y) * 8 + shift;
+            vehicle.draw(pixels, WIDTH, vx + (WIDTH - vehicle.width) / 2, vy + (HEIGHT - vehicle.height) / 2, indices);
         }
         for (var m : missiles) {
             if (m.lift >= visibility.getCutoffLift()) {
@@ -244,7 +314,8 @@ final class U7MapRenderer {
             var info = game.records.get(item.shapeIndex);
             if (item == dragged || item.owner != null || item.hidden || item.egg != null
                     || Shapes.isEditorMarker(item.shapeIndex) || Shapes.isSurface(item.shapeIndex)
-                    || info.isNotSelectable() && !UsecodeItems.shrine(item.shapeIndex)
+                    || info.isNotSelectable() && !ObjectUse.fixture(item)
+                    && !UsecodeItems.shrine(item.shapeIndex)
                     && !game.usecode.items.isGate(item) && !info.isDoor() && !(item instanceof NpcLoader.Npc)) {
                 continue;
             }
@@ -258,8 +329,19 @@ final class U7MapRenderer {
         return null;
     }
 
-    private void draw(int[] pixels, int tx, int ty, int z, Frame frame) {
-        frame.draw(pixels, WIDTH, objects.left(tx, z, frame), objects.top(ty, z, frame), indices);
+    private void draw(int[] pixels, int tx, int ty, int z, Frame frame, int shape) {
+        // Walkable banks, fords and some fixtures also contain water. Sand,
+        // equipment and other artwork reuse these indices for static details.
+        boolean water = game.records.get(shape).isWater() || shape >= 84 && shape <= 109
+                || switch (shape) {
+            case 8, 14, 15, 29, 112, 719, 741, 794, 1121, 1123, 1253 ->
+                true;
+            default ->
+                false;
+        };
+        waterVisible |= water;
+        frame.draw(pixels, WIDTH, objects.left(tx, z, frame), objects.top(ty, z, frame),
+                water ? waterIndices : indices);
     }
 
     /**
@@ -275,8 +357,19 @@ final class U7MapRenderer {
             this.game = game;
         }
 
-        void update(boolean showRoofs) {
+        void update(boolean showRoofs, U7MapRenderer camera) {
             var a = game.avatar;
+            if (camera.looking() || game.travel.flying()
+                    || game.members.stream().anyMatch(n -> n.scriptFlags.get(10))) {
+                cutoff = game.travel.flying() ? NO_CUTOFF : game.collision.lowestBlockedLift(
+                        camera.looking() ? camera.viewX : a.x, camera.looking() ? camera.viewY : a.y,
+                        (camera.looking() ? camera.viewLift : a.z) + NavigationMap.HEIGHT);
+                if (cutoff < 0) {
+                    cutoff = NO_CUTOFF;
+                }
+                dungeon = 0;
+                return;
+            }
             int blocked = game.collision.lowestBlockedLift(a.x, a.y, a.z + NavigationMap.HEIGHT);
             cutoff = showRoofs || blocked < 0 ? NO_CUTOFF : blocked;
             int ceiling = game.collision.dungeonLiftAt(a.x, a.y);

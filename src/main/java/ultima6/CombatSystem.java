@@ -53,9 +53,11 @@ final class CombatSystem {
                     WorldSave.check(actor != null);
                     timers.put(actor, save.number(0));
                 }
-            } else for (var entry : timers.entrySet()) {
-                save.npc(entry.getKey());
-                save.number(entry.getValue());
+            } else {
+                for (var entry : timers.entrySet()) {
+                    save.npc(entry.getKey());
+                    save.number(entry.getValue());
+                }
             }
         }
         resolver.saveState(save);
@@ -105,7 +107,9 @@ final class CombatSystem {
             return false;
         }
         for (Npc n : game.members) {
-            if (n.body != null) continue;
+            if (n.body != null) {
+                continue;
+            }
             n.hp = n.strength;
             for (int flag : new int[]{1, 2, 3, 7, 8}) {
                 n.scriptFlags.clear(flag);
@@ -181,7 +185,9 @@ final class CombatSystem {
         var info = game.records.get(shape);
         if (!info.isNpc() && info.monster == null) {
             game.usecode.create(shape, frame, egg.x, egg.y, egg.z).temporary = true;
-            if (shape == 895 || shape == 900 || shape == 768) game.sound.accept(7);
+            if (shape == 895 || shape == 900 || shape == 768) {
+                game.sound.accept(7);
+            }
             return true;
         }
         int count = (e.data1 & 255) >>> 2;
@@ -206,7 +212,9 @@ final class CombatSystem {
         n.dexterity = m == null || m.dexterity == 0 ? 12 : m.dexterity;
         n.combat = m == null || m.combat == 0 ? 12 : m.combat;
         n.intelligence = m == null ? 10 : m.intelligence;
-        if (Magic.enemyCaster(n)) n.magic = n.mana = n.intelligence;
+        if (Magic.enemyCaster(n)) {
+            n.magic = n.mana = n.intelligence;
+        }
         for (int r = 0; r <= 5; r++) {
             for (int y = origin.y - r; y <= origin.y + r; y++) {
                 for (int x = origin.x - r; x <= origin.x + r; x++) {
@@ -340,9 +348,14 @@ final class CombatSystem {
     boolean tick() {
         clock++;
         for (var member : game.members) {
-            if (member.castDelay > 0) member.castDelay--;
+            if (member.castDelay > 0) {
+                member.castDelay--;
+            }
         }
         boolean dirty = resolver.tick();
+        if (game.travel.aboard() && !game.travel.riding()) {
+            return dirty;
+        }
         if (clock % 30 == 10) {
             boolean equipped = false;
             for (Npc n : game.members) {
@@ -443,7 +456,8 @@ final class CombatSystem {
         int best = Integer.MAX_VALUE;
         if (target == null) {
             for (Npc other : opponents) {
-                if (!present(other) || distance(actor, other) > 20) {
+                if (!present(other) || distance(actor, other) > 20
+                        || ObjectUse.invisible(other) && distance(actor, other) > 1) {
                     continue;
                 }
                 int score = switch (mode) {
@@ -471,7 +485,9 @@ final class CombatSystem {
         if (cooldown.getOrDefault(actor, 0) > clock) {
             return false;
         }
-        if (actor.castDelay > 0) return false;
+        if (actor.castDelay > 0) {
+            return false;
+        }
         if (!friendly && !game.members.contains(actor) && Magic.enemyTurn(game, actor, target)) {
             cooldown.put(actor, clock + 8);
             return true;
@@ -594,15 +610,21 @@ final class CombatSystem {
     // A map corpse may have the same NPC number. Only the actual body left by
     // this companion's most recent death can bring that companion back.
     Npc fallen(ObjectEntry body) {
-        if (body == null || !body.corpse || body.hidden) return null;
+        if (body == null || !body.corpse || body.hidden) {
+            return null;
+        }
         for (Npc n : game.members) {
-            if (n.body == body && n.hp <= 0) return n;
+            if (n.body == body && n.hp <= 0) {
+                return n;
+            }
         }
         return null;
     }
 
     String resurrect(Npc n, boolean fullHealth) {
-        if (n == null || fallen(n.body) != n) return "Choose a fallen companion or their body.";
+        if (n == null || fallen(n.body) != n) {
+            return "Choose a fallen companion or their body.";
+        }
         var body = n.body;
         if (!game.inventory.reachable(body) || game.inventory.locked(body.owner)) {
             return "Bring the body of " + n.name + " within reach.";
@@ -611,10 +633,14 @@ final class CombatSystem {
         for (int radius = 1; radius <= 3; radius++) {
             for (int dy = -radius; dy <= radius; dy++) {
                 for (int dx = -radius; dx <= radius; dx++) {
-                    if (Math.max(Math.abs(dx), Math.abs(dy)) != radius) continue;
+                    if (Math.max(Math.abs(dx), Math.abs(dy)) != radius) {
+                        continue;
+                    }
                     int x = a.x + dx, y = a.y + dy;
                     int z = game.collision.landing(n, x, y, a.z);
-                    if (z < 0) continue;
+                    if (z < 0) {
+                        continue;
+                    }
                     revive(n, fullHealth, x, y, z);
                     return null;
                 }
@@ -636,7 +662,9 @@ final class CombatSystem {
         n.map = game.worldMap.id;
         n.hp = fullHealth ? n.strength : Math.max(1, n.strength / 2);
         n.castDelay = 0;
-        for (int flag : new int[]{1, 2, 3, 7, 8, 9}) n.scriptFlags.clear(flag);
+        for (int flag : new int[]{0, 1, 2, 3, 7, 8, 9, 10}) {
+            n.scriptFlags.clear(flag);
+        }
         game.place(n, x, y, z);
         motion(n).stand();
         partyChanged = true;
@@ -656,7 +684,9 @@ final class CombatSystem {
             body.deceased = n.name;
             game.register(body);
             game.place(body, n.x, n.y, n.z);
-            if (companion) n.body = body;
+            if (companion) {
+                n.body = body;
+            }
         }
         for (var item : List.copyOf(n.contents)) {
             // Innate attacks such as dragon breath are represented by weightless weapons.

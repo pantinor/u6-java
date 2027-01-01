@@ -314,8 +314,14 @@ final class StatsDialog extends Dialog {
         if (paralyzed) {
             status.add("Paralyzed");
         }
-        if ((flags & 1L) != 0) {
+        if (ObjectUse.invisible(member)) {
             status.add("Invisible");
+        }
+        if (member.scriptFlags.get(10)) {
+            status.add("X-ray");
+        }
+        if (ObjectUse.wearing(member, 1247)) {
+            status.add("Storm cloak");
         }
         if ((flags & 1L << 12) != 0) {
             status.add("Might");

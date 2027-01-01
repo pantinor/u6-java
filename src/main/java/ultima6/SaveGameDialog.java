@@ -26,10 +26,12 @@ import java.nio.file.Path;
 final class SaveGameDialog extends Table {
 
     interface Load {
+
         void open(Path path) throws IOException;
     }
 
     interface Save {
+
         void write(Path path, String name) throws IOException;
     }
 
@@ -112,9 +114,14 @@ final class SaveGameDialog extends Table {
         Gdx.input.setInputProcessor(new InputMultiplexer(new InputAdapter() {
             @Override
             public boolean keyDown(int key) {
-                if (key != Input.Keys.ESCAPE) return false;
-                if (pending != null) clearPrompt();
-                else dismiss();
+                if (key != Input.Keys.ESCAPE) {
+                    return false;
+                }
+                if (pending != null) {
+                    clearPrompt();
+                } else {
+                    dismiss();
+                }
                 return true;
             }
         }, stage));
@@ -143,12 +150,15 @@ final class SaveGameDialog extends Table {
 
     private Slot initialSlot(boolean saving) {
         for (Slot slot : slots) {
-            if (saving ? slot.index != 0 && !slot.occupied : slot.metadata != null) return slot;
+            if (saving ? slot.index != 0 && !slot.occupied : slot.metadata != null) {
+                return slot;
+            }
         }
         return slots[0];
     }
 
     private final class Slot extends Button {
+
         final int index;
         final Path path;
         final Label title, date;
@@ -178,8 +188,11 @@ final class SaveGameDialog extends Table {
             dateCell = text.add(date).minWidth(0).growX();
             add(text).minWidth(0).growX().pad(0, 14, 0, 14);
             listen(this, () -> {
-                if (selected != this) select(this);
-                else setChecked(true);
+                if (selected != this) {
+                    select(this);
+                } else {
+                    setChecked(true);
+                }
             });
             refresh();
         }
@@ -248,9 +261,13 @@ final class SaveGameDialog extends Table {
         message.setWrap(true);
         message.setAlignment(Align.center);
         actions.add(message).minWidth(0).growX().pad(0, 12, 0, 12);
-        if (writer != null && !saving) actions.add(button("Save", "save-write", false, this::write)).width(126).padRight(10);
+        if (writer != null && !saving) {
+            actions.add(button("Save", "save-write", false, this::write)).width(126).padRight(10);
+        }
         actions.add(load).width(126);
-        if (saving) actions.add(button("Save", "save-write", true, this::write)).width(126).padLeft(10);
+        if (saving) {
+            actions.add(button("Save", "save-write", true, this::write)).width(126).padLeft(10);
+        }
 
         prompt.defaults().height(44);
         question.setWrap(true);
@@ -280,14 +297,18 @@ final class SaveGameDialog extends Table {
         button.addListener(new ChangeListener() {
             @Override
             public void changed(ChangeEvent event, Actor actor) {
-                if (!busy && !button.isDisabled()) action.run();
+                if (!busy && !button.isDisabled()) {
+                    action.run();
+                }
             }
         });
     }
 
     private void select(Slot slot) {
         clearPrompt();
-        for (Slot row : slots) row.highlight(row == slot);
+        for (Slot row : slots) {
+            row.highlight(row == slot);
+        }
         selected = slot;
         SaveGame.Metadata data = slot.metadata;
         delete.setDisabled(!slot.occupied);
@@ -319,16 +340,24 @@ final class SaveGameDialog extends Table {
     }
 
     private void showPreview(Slot slot) {
-        if (!slot.occupied && showingCurrentMap) return;
+        if (!slot.occupied && showingCurrentMap) {
+            return;
+        }
         releasePreview();
         placeholder.setText(slot.occupied ? "Preview unavailable" : "No saved game");
-        if (slot.occupied && slot.metadata == null) return;
+        if (slot.occupied && slot.metadata == null) {
+            return;
+        }
         try {
             byte[] bytes = slot.occupied ? SaveGame.preview(slot.path) : currentMap;
-            if (bytes == null || bytes.length < 24) return;
+            if (bytes == null || bytes.length < 24) {
+                return;
+            }
             ByteBuffer header = ByteBuffer.wrap(bytes);
             int height = header.getInt(20);
-            if (header.getInt(16) != GameData.WIDTH || height != GameData.HEIGHT) return;
+            if (header.getInt(16) != GameData.WIDTH || height != GameData.HEIGHT) {
+                return;
+            }
             Pixmap image = new Pixmap(bytes, 0, bytes.length);
             try {
                 texture = new Texture(image);
@@ -356,7 +385,9 @@ final class SaveGameDialog extends Table {
     private void confirm() {
         Runnable action = pending;
         clearPrompt();
-        if (action != null) action.run();
+        if (action != null) {
+            action.run();
+        }
     }
 
     private void clearPrompt() {

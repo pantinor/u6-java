@@ -7,11 +7,13 @@ import ultima6.NpcLoader.Npc;
 import ultima6.GoToDialog.GoToDestination;
 
 /**
- * Version 1 world stream. Allocate the entire registry before resolving references.
- * Store ordered contents and chunk membership separately so stacking, containers,
- * inactive maps and unplaced objects all survive without replaying startup scripts.
+ * Version 2 appends travel state to the version 1 world stream. Allocate the
+ * entire registry before resolving references. Store ordered contents and chunk
+ * membership separately so stacking, containers, inactive maps and unplaced
+ * objects all survive without replaying startup scripts.
  */
 final class WorldSave {
+
     final GameData game;
     final DataInputStream in;
     final DataOutputStream out;
@@ -26,15 +28,21 @@ final class WorldSave {
 
     static void write(GameData game, DataOutputStream out) throws IOException {
         out.writeInt(game.worldMap.id);
-        new WorldSave(game, null, out).world();
+        var save = new WorldSave(game, null, out);
+        save.world();
+        game.travel.saveState(save);
     }
 
-    static GameData read(ShapeArchive art, DataInputStream in) throws IOException {
+    static GameData read(ShapeArchive art, DataInputStream in, int version) throws IOException {
         WorldMap map = WorldMap.fromId(in.readInt());
         check(map != null);
         GameData game = GameData.forRestore(art, map);
         try {
-            new WorldSave(game, in, null).world();
+            var save = new WorldSave(game, in, null);
+            save.world();
+            if (version >= 2) {
+                game.travel.saveState(save);
+            }
             return game;
         } catch (IOException | RuntimeException failure) {
             game.close();
@@ -43,12 +51,16 @@ final class WorldSave {
     }
 
     static void check(boolean valid) throws IOException {
-        if (!valid) throw new IOException("Invalid saved world");
+        if (!valid) {
+            throw new IOException("Invalid saved world");
+        }
     }
 
     // Each field appears once in the format. Writing returns the original value.
     int number(int n) throws IOException {
-        if (reading) return in.readInt();
+        if (reading) {
+            return in.readInt();
+        }
         out.writeInt(n);
         return n;
     }
@@ -63,19 +75,27 @@ final class WorldSave {
         if (reading) {
             t = in.readDouble();
             check(Double.isFinite(t));
-        } else out.writeDouble(t);
+        } else {
+            out.writeDouble(t);
+        }
         return t;
     }
 
     boolean bool(boolean value) throws IOException {
-        if (reading) return in.readBoolean();
+        if (reading) {
+            return in.readBoolean();
+        }
         out.writeBoolean(value);
         return value;
     }
 
     String string(String s) throws IOException {
-        if (!bool(s != null)) return null;
-        if (reading) return in.readUTF();
+        if (!bool(s != null)) {
+            return null;
+        }
+        if (reading) {
+            return in.readUTF();
+        }
         out.writeUTF(s);
         return s;
     }
@@ -95,7 +115,9 @@ final class WorldSave {
 
     ObjectEntry ref(ObjectEntry o) throws IOException {
         int id = number(o == null ? 0 : o.objectId);
-        if (reading) o = game.object(id);
+        if (reading) {
+            o = game.object(id);
+        }
         check(id == 0 ? o == null : o != null && game.object(id) == o);
         return o;
     }
@@ -112,7 +134,11 @@ final class WorldSave {
                 Npc n = npc(null);
                 check(n != null && group.add(n));
             }
-        } else for (Npc n : group) npc(n);
+        } else {
+            for (Npc n : group) {
+                npc(n);
+            }
+        }
     }
 
     void objects(Collection<ObjectEntry> objects) throws IOException {
@@ -122,7 +148,11 @@ final class WorldSave {
                 var o = ref(null);
                 check(o != null && objects.add(o));
             }
-        } else for (var o : objects) ref(o);
+        } else {
+            for (var o : objects) {
+                ref(o);
+            }
+        }
     }
 
     private void world() throws IOException {
@@ -137,16 +167,23 @@ final class WorldSave {
             if (reading) {
                 int kind = in.readInt();
                 game.register(switch (kind) {
-                    case -2 -> new ObjectEntry(0, 0);
-                    case -1 -> new Npc(-1, "", 0, 0, true, -1, null);
-                    default -> game.npcs.get(kind);
+                    case -2 ->
+                        new ObjectEntry(0, 0);
+                    case -1 ->
+                        new Npc(-1, "", 0, 0, true, -1, null);
+                    default ->
+                        game.npcs.get(kind);
                 });
             } else {
                 out.writeInt(game.object(id) instanceof Npc n ? n.id : -2);
             }
         }
-        for (Npc n : game.npcs) check(n.objectId != 0);
-        for (int id = 1; id <= total; id++) object(game.object(id));
+        for (Npc n : game.npcs) {
+            check(n.objectId != 0);
+        }
+        for (int id = 1; id <= total; id++) {
+            object(game.object(id));
+        }
         for (int id = 1; id <= total; id++) {
             ObjectEntry owner = game.object(id);
             int children = count(owner.contents.size(), total);
@@ -156,7 +193,11 @@ final class WorldSave {
                     check(child != null && !(child instanceof Npc));
                     owner.contain(child, child.inventorySlot);
                 }
-            } else for (var child : owner.contents) ref(child);
+            } else {
+                for (var child : owner.contents) {
+                    ref(child);
+                }
+            }
         }
         for (var map : WorldMap.values()) {
             boolean visited = bool(game.visited.containsKey(map));
@@ -170,10 +211,15 @@ final class WorldSave {
                 game.select(map, area);
                 GameDataLoader.loadTerrain(game);
             }
-            for (var row : game.visited.get(map).regions())
-                for (var region : row)
-                    for (var chunks : region.chunks)
-                        for (var chunk : chunks) chunk(chunk);
+            for (var row : game.visited.get(map).regions()) {
+                for (var region : row) {
+                    for (var chunks : region.chunks) {
+                        for (var chunk : chunks) {
+                            chunk(chunk);
+                        }
+                    }
+                }
+            }
         }
         if (reading) {
             game.select(current, game.visited.get(current));
@@ -206,7 +252,9 @@ final class WorldSave {
             check(o != null && o.currentChunk == null && NavigationMap.inside(o.x, o.y)
                     && game.chunkAt(o.x, o.y) == chunk);
             game.place(o, o.x, o.y, o.z);
-            if (!(o instanceof Npc)) game.collision.index(o);
+            if (!(o instanceof Npc)) {
+                game.collision.index(o);
+            }
         }
     }
 
@@ -232,8 +280,9 @@ final class WorldSave {
         o.corpse = bool(o.corpse);
         o.deceased = string(o.deceased);
         if (bool(o.egg != null)) {
-            if (reading) o.egg = new EggData(in.readInt(), in.readInt(), in.readInt(), in.readInt());
-            else {
+            if (reading) {
+                o.egg = new EggData(in.readInt(), in.readInt(), in.readInt(), in.readInt());
+            } else {
                 out.writeInt(o.egg.typeWord);
                 out.writeInt(o.egg.probability);
                 out.writeInt(o.egg.data1);
@@ -245,7 +294,9 @@ final class WorldSave {
             if (reading) {
                 o.spellbook = new Spellbook();
                 in.readFully(o.spellbook.circles);
-            } else out.write(o.spellbook.circles);
+            } else {
+                out.write(o.spellbook.circles);
+            }
             o.spellbook.bookmark = number(o.spellbook.bookmark);
         }
         int specials = count(o.specials.size(), 65536);
@@ -256,12 +307,16 @@ final class WorldSave {
                 in.readFully(data);
                 o.specials.add(new Special(type, data));
             }
-        } else for (var s : o.specials) {
-            out.writeInt(s.type);
-            count(s.data.length, 1_000_000);
-            out.write(s.data);
+        } else {
+            for (var s : o.specials) {
+                out.writeInt(s.type);
+                count(s.data.length, 1_000_000);
+                out.write(s.data);
+            }
         }
-        if (o instanceof Npc n) actor(n);
+        if (o instanceof Npc n) {
+            actor(n);
+        }
     }
 
     private void actor(Npc n) throws IOException {
@@ -289,7 +344,9 @@ final class WorldSave {
     }
 
     private void scripts(Usecode u) throws IOException {
-        for (int i = 0; i < u.globalFlags.length; i++) u.globalFlags[i] = bool(u.globalFlags[i]);
+        for (int i = 0; i < u.globalFlags.length; i++) {
+            u.globalFlags[i] = bool(u.globalFlags[i]);
+        }
         u.humilityAwarded = bool(u.humilityAwarded);
         u.cellarKeyGiven = bool(u.cellarKeyGiven);
         u.letterRecovered = bool(u.letterRecovered);
@@ -298,8 +355,11 @@ final class WorldSave {
         items.returned = bool(items.returned);
         items.gate = ref(items.gate);
         if (items.gate != null) {
-            if (reading) items.destination = GoToDestination.valueOf(in.readUTF());
-            else out.writeUTF(items.destination.name());
+            if (reading) {
+                items.destination = GoToDestination.valueOf(in.readUTF());
+            } else {
+                out.writeUTF(items.destination.name());
+            }
         }
         int events = count(u.pending.size(), 65536);
         if (reading) {
@@ -315,14 +375,16 @@ final class WorldSave {
                 check(action != Usecode.Action.BAKE || source != null);
                 u.pending.add(new Usecode.Delayed(game.worldMap, remaining, action, item, source, frame, message, null));
             }
-        } else for (var event : u.pending) {
-            check(event.action() != Usecode.Action.CALLBACK);
-            out.writeUTF(event.action().name());
-            time(event.due() - u.elapsed);
-            ref(event.item());
-            ref(event.source());
-            number(event.frame());
-            string(event.message());
+        } else {
+            for (var event : u.pending) {
+                check(event.action() != Usecode.Action.CALLBACK);
+                out.writeUTF(event.action().name());
+                time(event.due() - u.elapsed);
+                ref(event.item());
+                ref(event.source());
+                number(event.frame());
+                string(event.message());
+            }
         }
     }
 }

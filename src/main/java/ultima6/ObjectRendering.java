@@ -6,19 +6,22 @@ import java.util.Comparator;
 import java.util.List;
 import static ultima6.GameData.*;
 
-/**
- * U7 draw dependencies for overlapping sprites, in U6 viewport coordinates.
- */
 final class ObjectRendering {
 
     private final GameData game;
+    private final U7MapRenderer camera;
 
     private record Phase(int tick, int frame) {
 
     }
     private final java.util.Map<ObjectEntry, Phase> phases = new java.util.IdentityHashMap<>();
+    private final java.util.Random waterRandom = new java.util.Random(7);
     private double elapsed;
     private int tick;
+
+    int waterTick() {
+        return (int) (elapsed * 10);
+    }
 
     boolean advance(float delta) {
         elapsed += delta;
@@ -30,12 +33,13 @@ final class ObjectRendering {
         return true;
     }
 
-    // Keep the stored frame intact for scripts, doors and inventory.
     Frame frameFor(ObjectEntry item) {
         int id = item.shapeIndex, frame = item.frameIndex;
         var info = game.records.get(id);
         var animation = ShapeInfo.getAnimation(id);
-        if (tick == 0 || item instanceof NpcLoader.Npc || info.isDoor()
+        // Exult's 100 ms clock keeps adjacent surf sprites synchronized.
+        int clock = info.isWater() ? waterTick() : tick;
+        if (clock == 0 || item instanceof NpcLoader.Npc || info.isDoor()
                 || animation == null && !info.isAnimated()) {
             return game.art.frame(id, frame);
         }
@@ -46,7 +50,7 @@ final class ObjectRendering {
         if (count < 2) {
             return game.art.frame(id, frame);
         }
-        int t = tick / (animation == null ? 1 : animation.frameDelay());
+        int t = clock / (animation == null ? 1 : animation.frameDelay());
         int start = (frame & 31) - base;
         int phase = (start + t) % count;
         if (animation != null) {
@@ -65,8 +69,18 @@ final class ObjectRendering {
                             return game.art.frame(id, (frame & 32) | (base + previous.frame));
                         }
                         int last = previous == null ? start : previous.frame;
-                        int roll = Math.floorMod((item.objectId * 31 + t) * 1103515245, 100);
-                        phase = last == 0 && roll >= animation.advancePercent() ? 0 : (last + 1) % count;
+                        if (info.isWater()) {
+                            int steps = previous == null ? 1 : Math.min(10, t - previous.tick);
+                            phase = last;
+                            for (int i = 0; i < steps; i++) {
+                                if (phase != 0 || waterRandom.nextInt(100) < animation.advancePercent()) {
+                                    phase = (phase + 1) % count;
+                                }
+                            }
+                        } else {
+                            int roll = Math.floorMod((item.objectId * 31 + t) * 1103515245, 100);
+                            phase = last == 0 && roll >= animation.advancePercent() ? 0 : (last + 1) % count;
+                        }
                         phases.put(item, new Phase(t, phase));
                     } else if (cycle > 0 && start + t >= count) {
                         phase = count - cycle + (start + t - count) % cycle;
@@ -79,16 +93,17 @@ final class ObjectRendering {
         return game.art.frame(id, (frame & 32) | (base + phase));
     }
 
-    ObjectRendering(GameData game) {
+    ObjectRendering(GameData game, U7MapRenderer camera) {
         this.game = game;
+        this.camera = camera;
     }
 
     int left(int x, int z, Frame frame) {
-        return WIDTH / 2 + (x - game.avatar.x) * 8 + 4 - frame.left - z * 4;
+        return WIDTH / 2 + (x - camera.centerX()) * 8 + 4 - frame.left - z * 4 + camera.shift;
     }
 
     int top(int y, int z, Frame frame) {
-        return HEIGHT / 2 + (y - game.avatar.y) * 8 + 4 - frame.above - z * 4;
+        return HEIGHT / 2 + (y - camera.centerY()) * 8 + 4 - frame.above - z * 4 + camera.shift;
     }
 
     void orderObjects(List<ObjectEntry> objects) {
@@ -164,8 +179,6 @@ final class ObjectRendering {
         }
     }
 
-    // Inclusive interval ordering also handles containment: the larger footprint
-    // starts farther northwest and ends farther southeast.
     private static int compareRange(int minA, int maxA, int minB, int maxB) {
         if (maxA < minB) {
             return -1;
@@ -216,9 +229,6 @@ final class ObjectRendering {
                 return Integer.compare(a.zsize, b.zsize);
             }
             if (a.object.z == b.object.z) {
-                // A taller sprite wins this tie only when its anchor is also
-                // southeast. Height alone must not pull
-                // a north wall over a foreground body whose footprint overlaps it.
                 if (a.zsize - b.zsize > 1 && a.tx >= b.tx && a.ty >= b.ty) {
                     return 1;
                 }

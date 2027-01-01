@@ -108,6 +108,7 @@ final class AmbientSounds implements AutoCloseable {
                 source = loops[50];
                 gain = .30f;
                 break;
+            case 1258:
             case 893:
                 source = loops[48];
                 gain = .40f;

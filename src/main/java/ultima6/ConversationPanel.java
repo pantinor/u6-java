@@ -83,7 +83,7 @@ final class ConversationPanel implements Disposable {
         shortcuts.top();
         shortcuts.add(GameFrame.heading(skin, GameFrame.headingLabel(skin, "Shortcuts"))).growX().padBottom(16).row();
         Table keys = new Table();
-        keys.defaults().spaceRight(12).spaceBottom(14);
+        keys.defaults().spaceRight(12).spaceBottom(9);
         shortcut(keys, "WASD", "Walk");
         shortcut(keys, "R", "Toggle roofs");
         keys.row();
@@ -107,6 +107,9 @@ final class ConversationPanel implements Disposable {
         keys.row();
         shortcut(keys, "F2 / F3", "Save / Load");
         shortcut(keys, "F5 / F9", "Quick save / load");
+        keys.row();
+        shortcut(keys, "Hold P", "Peek at area");
+        shortcut(keys, "B", "Disembark");
         shortcuts.add(keys).growX();
         text.setWrap(true);
         text.setAlignment(Align.topLeft);
@@ -138,9 +141,13 @@ final class ConversationPanel implements Disposable {
 
             @Override
             public void touchUp(InputEvent event, float x, float y, int pointer, int button) {
-                if (event.isTouchFocusCancel()) return;
+                if (event.isTouchFocusCancel()) {
+                    return;
+                }
                 audio.save();
-                if (!music) audio.preview();
+                if (!music) {
+                    audio.preview();
+                }
             }
         });
         table.add(label(music ? "Music" : "Effects", "medium16")).right().padRight(12);
@@ -292,7 +299,9 @@ final class ConversationPanel implements Disposable {
         speaker(art, session.speaker.id, session.speakerName(), choices.isEmpty()
                 ? "Click or press Space to continue    Esc to close"
                 : session instanceof SpellMenu ? "Select with mouse or 1-9    Esc to close" : "Choose a topic    Esc to close");
-        if (session instanceof SpellMenu) title.setText("Spellbook");
+        if (session instanceof SpellMenu) {
+            title.setText("Spellbook");
+        }
         text.setText(session.text());
         Table buttons = new Table();
         var style = new TextButton.TextButtonStyle(skin.get(TextButton.TextButtonStyle.class));
@@ -445,6 +454,7 @@ final class ConversationPanel implements Disposable {
             }
         }
     }
+
     private final class DiskIcon extends com.badlogic.gdx.scenes.scene2d.utils.BaseDrawable {
 
         DiskIcon() {
