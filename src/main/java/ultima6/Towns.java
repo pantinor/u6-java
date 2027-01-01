@@ -1052,6 +1052,30 @@ final class Towns extends Usecode.Session {
     }
 
     private void healer(int price) {
+        if (game.members.stream().anyMatch(n -> n.body != null)) {
+            topic("resurrect", () -> {
+                finish();
+                answers.clear();
+                int fee = 2 * price;
+                for (var patient : game.members) {
+                    if (patient.body == null) continue;
+                    topic(patient.name, () -> {
+                        say("Restore " + patient.name + " to life for " + fee + " gold?");
+                        ask(yes -> {
+                            if (!yes) {
+                                say("As thou wishest.");
+                            } else if (funded(fee)) {
+                                String error = game.combat.resurrect(patient, true);
+                                if (error == null) debit(fee);
+                                say(error == null ? patient.name + " lives again!" : error);
+                            }
+                        });
+                    });
+                }
+                say("Whom shall I restore? I must have the body here.");
+                add("bye");
+            });
+        }
         topic("heal", () -> {
             finish();
             answers.clear();
@@ -1149,6 +1173,7 @@ final class Towns extends Usecode.Session {
 
     private boolean deliver(ObjectEntry item) {
         for (Npc member : game.members) {
+            if (member.body != null) continue;
             if (game.inventory.weight(member) + game.inventory.weight(item) <= game.inventory.capacity(member)) {
                 game.register(item);
                 ObjectEntry bag = member.equipped(Equipment.Slot.BACKPACK);

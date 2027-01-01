@@ -27,14 +27,12 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
     private java.util.List<String> pages;
     private int page;
     private boolean dismissed;
-    private com.badlogic.gdx.InputProcessor previousInput;
     private ObjectEntry preview;
     private final ItemInteraction actions;
     private boolean dragging, dirty;
     private int px, py, tileX, tileY;
     private boolean inside;
-    private boolean roofs;
-    private boolean awaitingFirstMove;
+    private SaveGameDialog saves;
     private float delay;
     private ObjectEntry targetingItem;
     private Magic.Cast casting;
@@ -45,10 +43,9 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
         movement = new Movement(game);
         panel = app.panel;
         actions = new ItemInteraction(game);
-        awaitingFirstMove = game.combat.openingBattle();
 
         panel.party(game, game.art);
-        app.upload(game, false);
+        app.upload(game, game.roofs);
     }
 
     private static boolean pressed(int key) {
@@ -65,14 +62,25 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
     }
 
     @Override
+    public void show() {
+        app.audio.enter(game);
+        Gdx.input.setInputProcessor(panel.stage);
+    }
+
+    @Override
     public void render(float delta) {
-        boolean click = Gdx.input.isButtonJustPressed(Buttons.LEFT);
         app.viewport.unproject(mouse.set(Gdx.input.getX(), Gdx.input.getY()));
+        String command = panel.pollCommand();
+        if (saves != null) {
+            app.drawWorld();
+            return;
+        }
+        boolean click = Gdx.input.isButtonJustPressed(Buttons.LEFT) && mouse.y >= MAP_SCREEN_Y;
         try {
             if (dismissed) {
                 dismissed = false;
             } else if (modal()) {
-                dialogKeys();
+                dialogKeys(click);
             } else if (session != null) {
                 dialogue(click);
             } else if (casting != null) {
@@ -84,11 +92,14 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
                 }
             } else if (targetingItem != null) {
                 chooseTarget(click);
+            } else if (held == null && ("save".equals(command) || pressed(Keys.F2) || pressed(Keys.F3)
+                    || pressed(Keys.F5) || pressed(Keys.F9))) {
+                if (saveRequest()) return;
             } else if (pressed(Keys.ESCAPE) && held == null) {
                 app.menu();
                 return;
             } else {
-                update(delta, click);
+                update(delta, click, command);
             }
         } catch (IOException failure) {
             Gdx.app.error("Ultima6", "Could not open game resources", failure);
@@ -96,10 +107,11 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
             closeConversation();
             panel.notice("Could not load the requested game resources.");
         }
+        app.audio.update(game, delta);
         panel.setMinute(minute());
         panel.reward(session == null && !modal() ? game.progression.notice(delta) : "");
         app.drawWorld();
-        if (inside && hovered != null && !dragging && !modal() && session == null && targetingItem == null && casting == null) {
+        if (saves == null && inside && hovered != null && !dragging && !modal() && session == null && targetingItem == null && casting == null) {
             String label = ItemNames.name(hovered);
             if (hovered instanceof Npc n && (game.combat.enabled || game.combat.hostile(n))) {
                 label += "  " + n.hp + " HP";
@@ -115,13 +127,44 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
         }
     }
 
+    private boolean saveRequest() {
+        try {
+            if (pressed(Keys.F9)) {
+                app.load(SaveGame.slot(0));
+                return true;
+            }
+            Runnable done = () -> {
+                saves = null;
+                dismissed = true;
+            };
+            if (game.avatar.hp <= 0) {
+                saves = new SaveGameDialog(panel.stage, panel.skin, app::load, done);
+            } else {
+                byte[] picture = app.mapPreview();
+                SaveGameDialog.Save writer = (path, name) -> {
+                    SaveGame.write(game, path, name, picture);
+                    panel.notice("Saved " + name);
+                };
+                if (pressed(Keys.F5)) {
+                    writer.write(SaveGame.slot(0), "Quick Save");
+                } else {
+                    saves = new SaveGameDialog(panel.stage, panel.skin, app::load, writer, picture, !pressed(Keys.F3), done);
+                }
+            }
+        } catch (IOException | RuntimeException failure) {
+            Gdx.app.error("Saved games", "Operation failed", failure);
+            panel.notice(pressed(Keys.F9) ? "No readable quick save." : "Could not save game.");
+        }
+        return false;
+    }
+
     private void castAt(ObjectEntry target) {
         String result = casting.cast(game, target);
-        if (casting.caster().castDelay > 0) awaitingFirstMove = false;
+        if (casting.caster().castDelay > 0) game.awaitingFirstMove = false;
         casting = null;
         panel.party(game, game.art);
         panel.notice(result);
-        app.upload(game, roofs);
+        app.upload(game, game.roofs);
     }
 
     private void chooseTarget(boolean click) {
@@ -138,7 +181,7 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
             if (click && inside) {
                 panel.notice(items.openGate(targetingItem, tileX, tileY));
                 targetingItem = null;
-                app.upload(game, roofs);
+                app.upload(game, game.roofs);
             }
             return;
         }
@@ -149,14 +192,14 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
             if (inside) {
                 panel.notice(items.fish(targetingItem, tileX, tileY));
                 targetingItem = null;
-                app.upload(game, roofs);
+                app.upload(game, game.roofs);
             }
             return;
         }
         if (UsecodeItems.tool(targetingItem.shapeIndex)) {
             panel.notice(items.target(targetingItem, picked instanceof ObjectEntry item ? item : null));
             targetingItem = null;
-            app.upload(game, roofs);
+            app.upload(game, game.roofs);
             return;
         }
         if (targetingItem.shapeIndex == Shapes.MOONSTONE) {
@@ -203,7 +246,7 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
             active = session.choose(option);
         }
         // Conversations can move actors, change the party or alter nearby objects.
-        app.upload(game, roofs);
+        app.upload(game, game.roofs);
         if (active) {
             panel.conversation(game.art, session);
         } else if (session instanceof SpellMenu menu && menu.prepared != null) {
@@ -217,6 +260,7 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
                     case LOCK -> "Select a magical lock";
                     default -> "Select a party member";
                 };
+                if (casting.spell() == Magic.Spell.RESURRECT) prompt = "Select a body or fallen companion";
                 panel.notice(casting.spell().label + " - " + prompt + ". Esc to cancel.");
             }
         } else {
@@ -365,8 +409,17 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
         if (!inside || item == null || item instanceof Npc) {
             actions.reset();
         }
-        if (hit instanceof String) {
-            openDialog((String) hit);
+        if (item instanceof Npc n && n.body != null) {
+            var outer = Inventory.root(n.body);
+            if (outer instanceof Npc carrier) {
+                panel.notice(carrier.name + " carries the body of " + n.name + ".");
+            } else if (outer == n.body && game.inventory.reachable(outer)) {
+                openInventory(outer);
+            } else if (outer.currentChunk == game.chunkAt(outer.x, outer.y)) {
+                panel.notice("The body of " + n.name + " is at " + outer.x + ", " + outer.y + ".");
+            } else {
+                panel.notice(n.name + " died in " + WorldMap.fromId(n.map).label + " at " + n.x + ", " + n.y + ".");
+            }
         } else if (item instanceof Npc && game.members.contains(item) && item != game.npcs.get(6)
                 && (item == game.avatar || !(Gdx.input.isKeyPressed(Keys.SHIFT_LEFT) || Gdx.input.isKeyPressed(Keys.SHIFT_RIGHT)))) {
             openInventory(item);
@@ -396,7 +449,7 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
                 } else {
                     panel.notice(actions.examine(item) + "   That cannot be moved.");
                 }
-            } else if (item.corpse) {
+            } else if (item.corpse && game.combat.fallen(item) == null) {
                 panel.notice(actions.examine(item));
             } else {
                 String error = game.inventory.grabError(item);
@@ -417,7 +470,7 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
         }
     }
 
-    private void update(float delta, boolean click) throws IOException {
+    private void update(float delta, boolean click, String command) throws IOException {
         dirty = game.renderer.advance(delta);
         if (game.avatar.hp <= 0) {
             stop();
@@ -425,7 +478,7 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
             if (pressed(Keys.ENTER) && game.combat.recover()) {
                 panel.party(game, game.art);
                 panel.notice("Thou art restored to life.");
-                app.upload(game, roofs);
+                app.upload(game, game.roofs);
             }
             return;
         }
@@ -435,7 +488,7 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
             session = game.usecode.pendingConversation;
             game.usecode.pendingConversation = null;
             panel.conversation(game.art, session);
-            app.upload(game, roofs);
+            app.upload(game, game.roofs);
             return;
         }
         String event = game.eggs.notice();
@@ -448,7 +501,7 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
             dirty |= dragging;
             actions.reset();
             dragging = false;
-        } else if (held == null && pressed(Keys.M)) {
+        } else if (held == null && (pressed(Keys.M) || "spellbook".equals(command))) {
             var book = Magic.book(game);
             if (book == null) panel.notice("Carry a spellbook first.");
             else openSpellbook(book);
@@ -465,15 +518,15 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
             panel.party(game, game.art);
             panel.notice("One hour passes.");
             dirty = true;
-        } else if (held == null && (pressed(Keys.I) || pressed(Keys.Z) || pressed(Keys.G))) {
+        } else if (held == null && (command != null || pressed(Keys.I) || pressed(Keys.Z) || pressed(Keys.G))) {
             stop();
-            openDialog(pressed(Keys.I) ? "inventory" : pressed(Keys.Z) ? "stats" : "goto");
+            openDialog(command != null ? command : pressed(Keys.I) ? "inventory" : pressed(Keys.Z) ? "stats" : "goto");
         } else {
             if (pressed(Keys.F1)) {
                 panel.toggleShortcuts();
             }
             if (pressed(Keys.R)) {
-                roofs = !roofs;
+                game.roofs = !game.roofs;
                 dirty = true;
             }
             point(click);
@@ -482,7 +535,7 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
             }
         }
         if (dirty) {
-            app.upload(game, roofs);
+            app.upload(game, game.roofs);
         }
     }
 
@@ -491,14 +544,14 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
         int dy = axis(Keys.DOWN, Keys.S, Keys.UP, Keys.W);
         boolean keyboard = dx != 0 || dy != 0;
         // Let the player inspect equipment before the real-time fight starts.
-        if (awaitingFirstMove) {
+        if (game.awaitingFirstMove) {
             if (game.combat.openingBattle() && !keyboard && !pressed(Keys.SPACE)
                     && !(inside && (Gdx.input.isButtonJustPressed(Buttons.LEFT)
                     || Gdx.input.isButtonJustPressed(Buttons.RIGHT)))) {
                 panel.notice("Gargoyles followed thee through the gate! Click a target, move or press Space to begin.");
                 return;
             }
-            awaitingFirstMove = false;
+            game.awaitingFirstMove = false;
         }
         int oldHour = minute() / 60;
         dirty |= game.simulation.update(delta, target);
@@ -570,7 +623,7 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
         return inventory != null || stats != null || goTo != null || pages != null;
     }
 
-    private void dialogKeys() {
+    private void dialogKeys(boolean click) {
         if (inventory != null && inventory.searching()) {
             if (pressed(Keys.ESCAPE)) {
                 inventory.searchKey(Keys.ESCAPE);
@@ -596,7 +649,7 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
                 }
             }
         } else if (pages != null) {
-            boolean next = pressed(Keys.RIGHT) || pressed(Keys.SPACE) || Gdx.input.isButtonJustPressed(Buttons.LEFT);
+            boolean next = pressed(Keys.RIGHT) || pressed(Keys.SPACE) || click;
             if (next || pressed(Keys.LEFT)) {
                 page = Math.max(0, page + (next ? 1 : -1));
                 if (page == pages.size()) {
@@ -621,7 +674,6 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
             goTo = new GoToDialog(game, panel.skin, game.avatar.x, game.avatar.y, (map, x, y) -> game.travelTo(map, x, y, 0), this::closed);
             goTo.open(panel.stage);
         }
-        captureInput();
     }
 
     private void openInventory(ObjectEntry item) throws IOException {
@@ -630,12 +682,6 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
         if (item instanceof Npc && item != game.avatar) {
             inventory.selectMember(item);
         }
-        captureInput();
-    }
-
-    private void captureInput() {
-        previousInput = Gdx.input.getInputProcessor();
-        Gdx.input.setInputProcessor(panel.stage);
     }
 
     private void closeDialog() {
@@ -653,20 +699,20 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
     }
 
     private void closed() {
-        if (Gdx.input.getInputProcessor() == panel.stage) {
-            Gdx.input.setInputProcessor(previousInput);
-        }
         stats = null;
         inventory = null;
         goTo = null;
         dismissed = true;
         panel.party(game, game.art);
-        app.upload(game, roofs);
+        app.upload(game, game.roofs);
     }
 
     @Override
     public void hide() {
+        if (saves != null) saves.dispose();
+        app.audio.leave(game);
         closeDialog();
+        if (Gdx.input.getInputProcessor() == panel.stage) Gdx.input.setInputProcessor(null);
     }
 
     private void read(ObjectEntry item) {
@@ -785,7 +831,7 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
         }
         String error = source.drop(item, tileX, tileY);
         if (error.isEmpty()) {
-            app.upload(game, roofs);
+            app.upload(game, game.roofs);
         }
         return error;
     }
@@ -799,7 +845,7 @@ final class GameScreen extends ScreenAdapter implements InventoryDialog.WorldAct
         for (int radius = 1; radius <= WorldCollision.GRAB_RANGE; radius++) {
             for (Direction d : Direction.values()) {
                 if (source.drop(item, game.avatar.x + d.dx * radius, game.avatar.y + d.dy * radius).isEmpty()) {
-                    app.upload(game, roofs);
+                    app.upload(game, game.roofs);
                     return null;
                 }
             }

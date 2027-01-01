@@ -2,7 +2,6 @@ package ultima6;
 
 import com.badlogic.gdx.Game;
 import com.badlogic.gdx.Gdx;
-import com.badlogic.gdx.audio.Music;
 import com.badlogic.gdx.Screen;
 import com.badlogic.gdx.backends.lwjgl.LwjglApplication;
 import com.badlogic.gdx.backends.lwjgl.LwjglApplicationConfiguration;
@@ -28,7 +27,7 @@ public class Ultima6 extends Game {
     SpriteBatch batch;
     ConversationPanel panel;
 
-    private Music music;
+    final GameAudio audio = new GameAudio();
     private ShapeArchive art;
     private GameData session;
     private Texture backdrop;
@@ -50,7 +49,8 @@ public class Ultima6 extends Game {
     @Override
     public void create() {
         batch = new SpriteBatch();
-        panel = new ConversationPanel(viewport, batch);
+        audio.load();
+        panel = new ConversationPanel(viewport, batch, audio);
         buffer = new Pixmap(GameData.WIDTH, GameData.HEIGHT, Pixmap.Format.RGBA8888);
         rgba = buffer.getPixels().order(ByteOrder.BIG_ENDIAN).asIntBuffer();
         mapTexture = new Texture(buffer);
@@ -67,23 +67,7 @@ public class Ultima6 extends Game {
     }
 
     void playMusic(String track) {
-        stopMusic();
-        try {
-            music = Gdx.audio.newMusic(Gdx.files.classpath("music/" + track + ".ogg"));
-            music.setLooping(true);
-            music.setVolume(0.55f);
-            music.play();
-        } catch (RuntimeException e) {
-            stopMusic();
-            Gdx.app.error("Ultima6", "Unable to play " + track, e);
-        }
-    }
-
-    private void stopMusic() {
-        if (music != null) {
-            music.dispose();
-            music = null;
-        }
+        audio.playMusic(track);
     }
 
     void menu() {
@@ -125,7 +109,24 @@ public class Ultima6 extends Game {
             loadFailed(failure);
             return;
         }
-        stopMusic();
+        playMusic("ultima");
+        replaceScreen(next, game);
+    }
+
+    byte[] mapPreview() throws IOException {
+        return SaveGameDialog.screenshot(buffer);
+    }
+
+    void load(java.nio.file.Path path) throws IOException {
+        GameData game = SaveGame.load(art, path);
+        GameScreen next;
+        try {
+            next = new GameScreen(this, game);
+        } catch (RuntimeException failure) {
+            game.close();
+            throw new IOException("Could not start saved game", failure);
+        }
+        playMusic("ultima");
         replaceScreen(next, game);
     }
 
@@ -178,8 +179,8 @@ public class Ultima6 extends Game {
 
     @Override
     public void dispose() {
-        stopMusic();
         replaceScreen(null, null);
+        audio.dispose();
         if (backdrop != null) {
             backdrop.dispose();
         }

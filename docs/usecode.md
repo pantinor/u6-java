@@ -77,9 +77,13 @@ The castle start evaluates arrival eggs after placing the party and supplying th
 
 Type 1 eggs decode the Exult count, alignment, schedule and both shape encodings. They hatch before attack scripts on the same step. Spawned actors occupy map tiles separately from the numbered NPC roster. Type 5 function 3040 has a direct test because no matching trigger was found in the four packaged maps.
 
-Combat runs every 200 ms. U7-style opposed rolls, strength and weapon rolls, equipment protection, damage immunities and status effects use the existing actor and shape data. Damage resolves when fired. Missile travel is visual. Companions choose targets according to their stats settings. The Avatar controls movement and can select a specific target. The killer earns XP and defeated opponents leave loot unless they had none. Downed party members remain available for bandaging.
+Combat runs every 200 ms. U7-style opposed rolls, strength and weapon rolls, equipment protection, damage immunities and status effects use the existing actor and shape data. Damage resolves when fired. Missile travel is visual. Companions choose targets according to their stats settings. The Avatar controls movement and can select a specific target. The killer earns XP and defeated opponents leave loot unless they had none. Bandages treat wounds. Dead companions require resurrection.
 
-Combat also affects the horn, gavel, crystal ball, Chaos Sword, Amulet of Submission, Ybarra's chart negotiation and Gargoyle greetings. The Java handlers simplify script timing, dialogue, brawl choreography and special effects. Full spell usecode, special creature locomotion, arbitrary NPC faction battles, audio and exact balance parity remain open. Recovery at the castle and five HP per bandage are port choices.
+Combat also affects the horn, gavel, crystal ball, Chaos Sword, Amulet of Submission, Ybarra's chart negotiation and Gargoyle greetings. The Java handlers simplify script timing, dialogue, brawl choreography and special effects. Full spell usecode, special creature locomotion, arbitrary NPC faction battles and exact balance parity remain open. Recovery at the castle and five HP per bandage are port choices.
+
+### Sound effects
+
+Combat uses weapon and creature attack sounds, followed by hit or block sounds when a strike connects. Spells, moongates, eruptions, trap fields and type 3 sound triggers use the same AdLib bank. The ambient mixer scans nearby tiles and objects for water, gates, clocks, fields and other sources. It adjusts volume and stereo position with distance, stops loops on map changes and allows outdoor wildlife calls at night or when daytime music is silent.
 
 ### Phase 8 — Progression and loot
 
@@ -116,7 +120,23 @@ Hostile mages and liches draw on finite innate mana. They heal at low health, ca
 
 The spell slots, circle assignments, recipes, prices, timing and balance are port choices. The spellbook uses the existing nine-byte mask with circle zero reserved. Original scroll conversion and the full Exult spell catalog remain open.
 
+### Phase 10 - Death and resurrection
+
+A companion killed in combat stays on the roster as **Dead**. The body and its equipment stay on the map where the companion fell. Click the party portrait to check the location or carrier. Double-click a nearby body to search it and choose **Carry body** to move it to the selected living member. The body weighs 40 inventory units plus its contents. If it is too heavy, distribute some equipment first.
+
+Bring the body within reach of the Avatar or carry it in an unlocked inventory. Resurrection returns the original companion beside the Avatar with the same experience, level and remaining equipment. Loot taken from the body stays with its new owner. The body is consumed only on success.
+
+| Method | Cost | Health restored |
+| --- | --- | --- |
+| Lord British, **resurrect** | Free for all available fallen companions | Full |
+| Town healer, **resurrect**, then choose a companion | Twice the normal healing fee | Full |
+| Circle 8 **Resurrect**, then click the body or portrait | 8 mana and the listed reagents | Half, at least 1 HP |
+
+If the Avatar falls, press **Enter** to return to the castle. Living companions recover with the Avatar. Uncollected bodies remain behind. Recovery prices, body weight and restored health are port choices.
+
 ## Verification
+
+ResurrectionTest checks identity, equipment and XP retention, looting, travel, repeated deaths, paid and free services, insufficient funds, spell costs and Avatar recovery. For a desktop check, carry a companion's body across a map transition, ask Lord British to resurrect the companion and check the party panel and equipped items.
 
 MagicTest covers spell menu selection, shared and locked inventories, interrupted or invalid casts, healing, protection, resurrection, unlocking, magical damage, immunities, merchant lessons and enemy casting. For a desktop check, open the book with **M** during the castle encounter, select Fireball, and target a hostile Gargoyle. Check mana and reagents, then reopen the book to verify the bookmark.
 

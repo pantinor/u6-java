@@ -13,6 +13,7 @@ final class NpcLoader {
         int map, strength, dexterity, intelligence, combat, magic, mana, hp, experience;
         int level = 1;
         int castDelay;
+        ObjectEntry body;
         int status, schedule, attackMode;
         String name;
         final String usecodeName;

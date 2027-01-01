@@ -14,7 +14,7 @@ final class Inventory {
     static final int ORB = 785, BOOK_OF_PROPHECIES = 1137;
     final GameData game;
     final ObjectEntry holder;
-    private ObjectEntry castleKey;
+    ObjectEntry castleKey;
 
     Inventory(GameData game) {
         this(game, game.avatar);
@@ -82,6 +82,7 @@ final class Inventory {
 
     int weight(ObjectEntry item) {
         int w = item instanceof Npc ? 0 : game.records.get(item.shapeIndex).weight * item.quantity;
+        if (item.corpse && game.combat.fallen(item) != null) w = 40;
         if (item.shapeIndex == Shapes.GOLD || item.shapeIndex == Shapes.REAGENTS) {
             w = Math.max(1, w / 10);
         }
@@ -113,6 +114,7 @@ final class Inventory {
     }
 
     boolean movable(ObjectEntry item) {
+        if (item.corpse && game.combat.fallen(item) != null) return !item.hidden && !item.fixed;
         if (game.usecode.items.isGate(item) || protectingField(item) != null) {
             return false;
         }
@@ -126,8 +128,8 @@ final class Inventory {
             return false;
         }
         ObjectEntry outer = root(item);
-        if (outer instanceof Npc) {
-            return game.members.contains(outer);
+        if (outer instanceof Npc member) {
+            return game.members.contains(member) && member.body == null;
         }
         return !outer.hidden && outer.currentChunk != null && outer.currentChunk == game.chunkAt(outer.x, outer.y)
                 && game.collision.canReach(outer);
@@ -266,7 +268,7 @@ final class Inventory {
                     return "No room there.";
                 }
                 for (Npc actor : game.members) {
-                    if (actor.x == tx && actor.y == ty) {
+                    if (actor.body == null && actor.x == tx && actor.y == ty) {
                         return "Someone is standing there.";
                     }
                 }
@@ -289,7 +291,7 @@ final class Inventory {
     }
 
     void eat(ObjectEntry item, Npc actor) {
-        if (!game.members.contains(actor) || item.shapeIndex != Shapes.FOOD || !movable(item)
+        if (!game.members.contains(actor) || actor.body != null || item.shapeIndex != Shapes.FOOD || !movable(item)
                 || !reachable(item) || locked(item.owner)) {
             return;
         }

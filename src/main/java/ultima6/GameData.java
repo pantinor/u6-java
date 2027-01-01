@@ -15,6 +15,7 @@ final class GameData implements AutoCloseable {
     static final int SIZE = REGIONS_PER_AXIS * CHUNKS_PER_REGION * TILES_PER_CHUNK;
     static final int WIDTH = Ultima6.MAP_VIEWPORT_DIM / 2, HEIGHT = WIDTH;
     final ShapeArchive art;
+    java.util.function.IntConsumer sound = id -> {};
     final List<ShapeRecord> records;
     Region[][] regions = new Region[REGIONS_PER_AXIS][REGIONS_PER_AXIS];
     final List<Npc> npcs;
@@ -32,14 +33,23 @@ final class GameData implements AutoCloseable {
     final U7MapRenderer renderer = new U7MapRenderer(this);
     private final List<ObjectEntry> objects = new ArrayList<>();
     int step, facing = 16;
+    boolean awaitingFirstMove, roofs;
 
-    private record Area(Region[][] regions, WorldCollision collision) {
+    record Area(Region[][] regions, WorldCollision collision) {
 
     }
 
-    private final Map<WorldMap, Area> visited = new EnumMap<>(WorldMap.class);
+    final Map<WorldMap, Area> visited = new EnumMap<>(WorldMap.class);
 
     GameData(ShapeArchive art, List<Npc> npcs, WorldMap worldMap) {
+        this(art, npcs, worldMap, false);
+    }
+
+    static GameData forRestore(ShapeArchive art, WorldMap map) {
+        return new GameData(art, NpcLoader.create(map), map, true);
+    }
+
+    private GameData(ShapeArchive art, List<Npc> npcs, WorldMap worldMap, boolean restoring) {
         this.art = art;
         this.records = art.records;
         this.npcs = npcs;
@@ -50,7 +60,8 @@ final class GameData implements AutoCloseable {
         members = new ArrayList<>(worldMap == WorldMap.BRITANNIA
                 ? List.of(avatar, npcs.get(3), npcs.get(1), npcs.get(4)) : List.of(avatar));
         for (Npc npc : npcs) {
-            register(npc);
+            if (restoring) npc.contents.clear();
+            else register(npc);
         }
         inventory = new Inventory(this);
         usecode = new Usecode(this);
@@ -93,7 +104,7 @@ final class GameData implements AutoCloseable {
         return chunkAt(x, y).shapes[(y & 15) * 16 + (x & 15)];
     }
 
-    private void select(WorldMap map, Area area) {
+    void select(WorldMap map, Area area) {
         worldMap = map;
         regions = area.regions;
         collision = area.collision;
@@ -172,7 +183,8 @@ final class GameData implements AutoCloseable {
 
         }
         List<Landing> landing = new ArrayList<>();
-        for (int radius = 0; radius <= 8 && landing.size() < members.size(); radius++) {
+        var travelers = members.stream().filter(n -> n.body == null).toList();
+        for (int radius = 0; radius <= 8 && landing.size() < travelers.size(); radius++) {
             for (int dy = -radius; dy <= radius; dy++) {
                 for (int dx = -radius; dx <= radius; dx++) {
                     if (Math.max(Math.abs(dx), Math.abs(dy)) != radius) {
@@ -186,15 +198,15 @@ final class GameData implements AutoCloseable {
                 }
             }
         }
-        if (landing.size() < members.size()) {
+        if (landing.size() < travelers.size()) {
             return false;
         }
         combat.relocated();
         simulation.beforeRelocation();
-        for (int i = 0; i < members.size(); i++) {
+        for (int i = 0; i < travelers.size(); i++) {
             var tile = landing.get(i);
-            members.get(i).map = worldMap.id;
-            place(members.get(i), tile.x(), tile.y(), tile.z());
+            travelers.get(i).map = worldMap.id;
+            place(travelers.get(i), tile.x(), tile.y(), tile.z());
         }
         return true;
     }

@@ -14,8 +14,8 @@ final class UsecodeItems {
 
     static final int ALTAR = 1245, CODEX = 1102, CUBE = 1255, LENS_SHAPE = 726;
     private final GameData game;
-    private ObjectEntry gate;
-    private GoToDestination destination;
+    ObjectEntry gate;
+    GoToDestination destination;
 
     UsecodeItems(GameData game) {
         this.game = game;
@@ -333,12 +333,8 @@ final class UsecodeItems {
         destination = place;
         int shape = Math.abs(dx) <= 2 ? 779 : Math.abs(dy) <= 2 ? 157 : dx * dy > 0 ? 1114 : 1113;
         gate = game.usecode.create(shape, 4, x, y, game.collision.lift(x, y, a.z));
-        var opened = gate;
-        game.usecode.after(15, () -> {
-            if (gate == opened) {
-                closeGate();
-            }
-        });
+        game.sound.accept(43);
+        game.usecode.after(15, Usecode.Action.CLOSE_GATE, gate, null, 0);
         return "Moongate to " + place.label + ". Walk into it or double-click to enter.";
     }
 
@@ -364,6 +360,7 @@ final class UsecodeItems {
             return false;
         }
         closeGate();
+        game.sound.accept(43);
         return true;
     }
 
@@ -401,7 +398,7 @@ final class UsecodeItems {
         return count;
     }
 
-    private boolean returned;
+    boolean returned;
 
     String activateCube(ObjectEntry cube) {
         if (!game.inventory.reachable(cube)) {
@@ -535,7 +532,7 @@ final class UsecodeItems {
                 return "Squawk! The parrot attacks!";
             case 827:
                 if (!(target instanceof NpcLoader.Npc patient) || !game.members.contains(patient)
-                        || patient.hp < 0 || patient.hp >= patient.strength) {
+                        || patient.body != null || patient.hp < 0 || patient.hp >= patient.strength) {
                     return "Choose a wounded companion.";
                 }
                 patient.hp = Math.min(patient.strength, patient.hp + 5);
@@ -643,18 +640,9 @@ final class UsecodeItems {
                 }
                 actions.change(item, 825, 0);
                 for (int i = 1; i <= 4; i++) {
-                    int frame = i;
-                    game.usecode.after(.6 * i, () -> {
-                        if (!item.hidden && item.shapeIndex == 825) {
-                            actions.change(item, 825, frame);
-                        }
-                    });
+                    game.usecode.after(.6 * i, Usecode.Action.FIRE, item, null, i);
                 }
-                game.usecode.after(204, () -> {
-                    if (!item.hidden && item.shapeIndex == 825) {
-                        actions.change(item, 224, 0);
-                    }
-                });
+                game.usecode.after(204, Usecode.Action.FIRE, item, null, 0);
                 return "You light a campfire.";
             case 1256:
                 return game.eggs.randomizeBooks(game.avatar) ? "Two unusual books appear among the shelves." : "The quill is still.";

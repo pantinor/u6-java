@@ -22,6 +22,23 @@ final class CombatResolver {
     }
     private final Map<Effect, TimedEffect> durations = new HashMap<>();
 
+    void saveState(WorldSave save) throws java.io.IOException {
+        int count = save.count(durations.size(), 65536);
+        if (save.reading) {
+            for (int i = 0; i < count; i++) {
+                var actor = save.npc(null);
+                WorldSave.check(actor != null);
+                durations.put(new Effect(actor, save.count(0, 65535)),
+                        new TimedEffect(save.npc(null), save.number(0)));
+            }
+        } else for (var entry : durations.entrySet()) {
+            save.npc(entry.getKey().actor);
+            save.number(entry.getKey().flag);
+            save.npc(entry.getValue().source);
+            save.number(entry.getValue().ticks);
+        }
+    }
+
     CombatResolver(GameData game, CombatSystem combat) {
         this.game = game;
         this.combat = combat;
@@ -102,6 +119,9 @@ final class CombatResolver {
         if (!w.noBlocking && (ammo == null || !ammo.noBlocking) && !game.collision.clearShot(actor, target)) {
             return false;
         }
+        int swing = !innate && w.attackSound >= 0 ? w.attackSound
+                : natural != null && natural.attackSound >= 0 ? natural.attackSound : EffectBank.SWING;
+        game.sound.accept(swing);
         if (!innate && (throwing || w.weaponUse == Use.RANGED.id)) {
             game.renderer.launch(actor, target, ammo == null ? w.projectile : ammo.sprite, w.missileSpeed);
         }
@@ -147,6 +167,8 @@ final class CombatResolver {
             }
         }
         int dealt = damage(actor, target, raw, type);
+        int impact = w.num == 604 ? EffectBank.SPECIAL_HIT : w.hitSound >= 0 ? w.hitSound : EffectBank.HIT;
+        game.sound.accept(dealt > 0 || powers != 0 ? impact : EffectBank.BLOCK);
         if (target.hp > 0 && (points == 0 || dealt > 0)) {
             apply(actor, target, powers);
         }

@@ -27,8 +27,8 @@ final class StartScreen extends ScreenAdapter {
 
     private static final String TITLE = "Ultima VI";
     private static final String SUBTITLE = "The False Prophet";
-    private static final String[] OPTIONS = {"Introduction", "Create a Character", "Journey Onward"};
-    private static final Color[] GOLD = {new Color(0xffdd58ff), new Color(0xffbf32ff), new Color(0xff9a24ff)};
+    private static final String[] OPTIONS = {"Introduction", "Create a Character", "Journey Onward", "Load Game"};
+    private static final Color[] GOLD = {new Color(0xffdd58ff), new Color(0xffbf32ff), new Color(0xff9a24ff), new Color(0xff8724ff)};
     private static final Color HIGHLIGHT = new Color(0xffff92ff);
     private static final int FIRST = 408, SPACING = 100;
     private final Ultima6 app;
@@ -40,6 +40,8 @@ final class StartScreen extends ScreenAdapter {
     private final Vector2 mouse = new Vector2();
     private final Stage stage;
     private final TextField name;
+    private SaveGameDialog saves;
+    private boolean dismissed;
     private int selected = 2;
     private final Texture backdrop;
     private final String error;
@@ -174,7 +176,7 @@ final class StartScreen extends ScreenAdapter {
             row = -1;
         }
         boolean back = Math.abs(mouse.x - SCREEN_WIDTH / 2f) < 120 && Math.abs(mouse.y - 90) < 25;
-        if (!name.isVisible() && row >= 0 && (click || Gdx.input.getDeltaX() != 0 || Gdx.input.getDeltaY() != 0)) {
+        if (!name.isVisible() && saves == null && row >= 0 && (click || Gdx.input.getDeltaX() != 0 || Gdx.input.getDeltaY() != 0)) {
             selected = row;
         }
         app.batch.begin();
@@ -209,7 +211,14 @@ final class StartScreen extends ScreenAdapter {
             stage.act(delta);
             stage.draw();
         }
-        input(row, click, back);
+        if (saves != null) {
+            stage.act(delta);
+            stage.draw();
+        } else if (dismissed) {
+            dismissed = false;
+        } else {
+            input(row, click, back);
+        }
     }
 
     private void jewel(int x, int y) {
@@ -242,7 +251,7 @@ final class StartScreen extends ScreenAdapter {
         } else if (pressed(Keys.DOWN)) {
             selected = (selected + 1) % OPTIONS.length;
         } else {
-            int choice = pressed(Keys.I) ? 0 : pressed(Keys.C) ? 1 : pressed(Keys.J) ? 2
+            int choice = pressed(Keys.I) ? 0 : pressed(Keys.C) ? 1 : pressed(Keys.J) ? 2 : pressed(Keys.L) || pressed(Keys.F3) ? 3
                     : enter || pressed(Keys.SPACE) ? selected : click ? row : -1;
             switch (choice) {
                 case 0 ->
@@ -251,6 +260,10 @@ final class StartScreen extends ScreenAdapter {
                     naming(true);
                 case 2 ->
                     app.start(Start.CASTLE);
+                case 3 -> saves = new SaveGameDialog(stage, app.panel.skin, app::load, () -> {
+                    saves = null;
+                    dismissed = true;
+                });
             }
         }
     }
@@ -264,6 +277,7 @@ final class StartScreen extends ScreenAdapter {
         if (Gdx.input.getInputProcessor() == stage) {
             Gdx.input.setInputProcessor(null);
         }
+        if (saves != null) saves.dispose();
         stage.dispose();
 
         lettering.dispose();

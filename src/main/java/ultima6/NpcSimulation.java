@@ -70,6 +70,28 @@ final class NpcSimulation implements AutoCloseable {
         return minute;
     }
 
+    // Pending path requests belong to the old worker. Replan from the saved
+    // position, retaining the schedule, activity phase and reserved furniture.
+    void saveState(WorldSave save) throws java.io.IOException {
+        minute = save.number(minute);
+        seconds = save.time(seconds);
+        tick = save.time(tick);
+        save.objects(furniture);
+        if (save.reading && game.usecode.flag(Usecode.GYPSY_TIMER_STARTED)) installCaravanSchedules();
+        for (State s : states) {
+            int daily = save.number(s.actor.timetable.indexOf(s.daily));
+            if (save.reading && daily >= 0) s.daily = s.actor.timetable.get(daily);
+            s.x = save.number(s.x);
+            s.y = save.number(s.y);
+            s.phase = save.number(s.phase);
+            s.retry = save.number(s.retry);
+            s.cooldown = save.number(s.cooldown);
+            s.active = save.bool(s.active);
+            s.travel = save.bool(s.travel);
+            s.station = save.ref(s.station);
+        }
+    }
+
     void start() {
         game.collision.prepareNavigation();
         for (State s : states) {
@@ -587,6 +609,12 @@ final class NpcSimulation implements AutoCloseable {
         if (game.usecode.flag(Usecode.GYPSY_TIMER_STARTED)) {
             return;
         }
+        installCaravanSchedules();
+        game.usecode.setFlag(Usecode.GYPSY_TIMER_STARTED);
+        schedules(false);
+    }
+
+    private void installCaravanSchedules() {
         for (int[] row : CARAVAN) {
             var npc = game.npcs.get(row[0]);
             if (row[1] == 0 && row[2] == 0) {
@@ -594,8 +622,6 @@ final class NpcSimulation implements AutoCloseable {
             }
             npc.timetable.add(new ScheduleEntry(1 << row[1], row[2], row[3], row[4], row[5], 0));
         }
-        game.usecode.setFlag(Usecode.GYPSY_TIMER_STARTED);
-        schedules(false);
     }
 
     void arrived() {
@@ -731,7 +757,7 @@ final class NpcSimulation implements AutoCloseable {
     }
 
     void dismiss(Npc n) {
-        if (n == game.avatar || !game.members.remove(n)) {
+        if (n == game.avatar || n.body != null || !game.members.remove(n)) {
             return;
         }
         State s = states[n.id];

@@ -6,8 +6,14 @@ import com.badlogic.gdx.graphics.Pixmap;
 import com.badlogic.gdx.graphics.Texture;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 import com.badlogic.gdx.math.Rectangle;
+import com.badlogic.gdx.scenes.scene2d.Actor;
+import com.badlogic.gdx.scenes.scene2d.InputEvent;
+import com.badlogic.gdx.scenes.scene2d.InputListener;
 import com.badlogic.gdx.scenes.scene2d.Stage;
+import com.badlogic.gdx.scenes.scene2d.Touchable;
 import com.badlogic.gdx.scenes.scene2d.ui.*;
+import com.badlogic.gdx.scenes.scene2d.utils.ChangeListener;
+import com.badlogic.gdx.scenes.scene2d.utils.TextureRegionDrawable;
 import com.badlogic.gdx.utils.Align;
 import com.badlogic.gdx.utils.Disposable;
 import com.badlogic.gdx.utils.Scaling;
@@ -35,10 +41,14 @@ final class ConversationPanel implements Disposable {
     private final Label reward = label("", "hud18");
     private final Table panel = new Table();
     private final Table shortcuts = new Table();
+    private final Table commands = new Table();
+    private final GameAudio audio;
+    private String command;
     private final Label text = label("", "font24");
     private int minute = -1;
 
-    ConversationPanel(Viewport viewport, SpriteBatch batch) {
+    ConversationPanel(Viewport viewport, SpriteBatch batch, GameAudio audio) {
+        this.audio = audio;
         stage = new Stage(viewport, batch);
         Pixmap white = new Pixmap(1, 1, Pixmap.Format.RGBA8888);
         white.setColor(Color.WHITE);
@@ -49,7 +59,9 @@ final class ConversationPanel implements Disposable {
         Table time = GameFrame.heading(skin, clock);
         time.setBounds(MAP_SCREEN_X, MAP_SCREEN_Y + MAP_VIEWPORT_DIM + 10, MAP_VIEWPORT_DIM, 52);
         stage.addActor(time);
-        reward.setBounds(MAP_SCREEN_X, 8, MAP_VIEWPORT_DIM, 48);
+        reward.setBounds(264, 8, SCREEN_WIDTH - 528, 48);
+        reward.setEllipsis(true);
+        reward.setTouchable(Touchable.disabled);
         reward.setAlignment(Align.center);
         reward.setColor(Color.GOLD);
         stage.addActor(reward);
@@ -59,6 +71,15 @@ final class ConversationPanel implements Disposable {
         panel.setBounds(bounds.x, bounds.y, bounds.width, bounds.height);
         panel.top().pad(20);
         stage.addActor(panel);
+        commands.setBounds(MAP_SCREEN_X, 8, 262, 46);
+        commands.left();
+        stage.addActor(commands);
+        Table volumes = new Table();
+        volumes.setBounds(SCREEN_WIDTH - 264, 6, 240, 50);
+        volumes.right();
+        volumeRow(volumes, true);
+        volumeRow(volumes, false);
+        stage.addActor(volumes);
         shortcuts.top();
         shortcuts.add(GameFrame.heading(skin, GameFrame.headingLabel(skin, "Shortcuts"))).growX().padBottom(16).row();
         Table keys = new Table();
@@ -83,9 +104,75 @@ final class ConversationPanel implements Disposable {
         keys.row();
         shortcut(keys, "C", "Toggle combat");
         shortcut(keys, "M", "Spellbook");
+        keys.row();
+        shortcut(keys, "F2 / F3", "Save / Load");
+        shortcut(keys, "F5 / F9", "Quick save / load");
         shortcuts.add(keys).growX();
         text.setWrap(true);
         text.setAlignment(Align.topLeft);
+    }
+
+    private void volumeRow(Table table, boolean music) {
+        var style = new Slider.SliderStyle();
+        style.background = skin.newDrawable("white", new Color(0x534b40ff));
+        style.background.setMinHeight(4);
+        style.knobBefore = skin.newDrawable("white", GameFrame.BRASS);
+        style.knobBefore.setMinHeight(4);
+        style.knob = skin.newDrawable("white", GameFrame.GOLD);
+        style.knob.setMinWidth(8);
+        style.knob.setMinHeight(14);
+        Slider slider = new Slider(0, 100, 1, false, style);
+        slider.setName(music ? "music-volume" : "effects-volume");
+        slider.setValue(audio.volume(music));
+        slider.addListener(new ChangeListener() {
+            @Override
+            public void changed(ChangeEvent event, Actor actor) {
+                audio.setVolume(music, Math.round(slider.getValue()));
+            }
+        });
+        slider.addListener(new InputListener() {
+            @Override
+            public boolean touchDown(InputEvent event, float x, float y, int pointer, int button) {
+                return button == com.badlogic.gdx.Input.Buttons.LEFT;
+            }
+
+            @Override
+            public void touchUp(InputEvent event, float x, float y, int pointer, int button) {
+                if (event.isTouchFocusCancel()) return;
+                audio.save();
+                if (!music) audio.preview();
+            }
+        });
+        table.add(label(music ? "Music" : "Effects", "medium16")).right().padRight(12);
+        table.add(slider).size(130, 25).row();
+    }
+
+    private void commandButton(ShapeArchive art, String name, String hint, int shape, int frame) {
+        var style = new ImageButton.ImageButtonStyle(skin.get("blue", Button.ButtonStyle.class));
+        style.imageUp = name.equals("save") ? new DiskIcon() : new TextureRegionDrawable(texture(art.frame(shape, frame)));
+        style.over = skin.newDrawable("default-round", GameFrame.BRASS);
+        ImageButton button = new ImageButton(style);
+        button.setName("open-" + name);
+        button.getImage().setScaling(Scaling.fit);
+        button.getImageCell().size(32);
+        button.setProgrammaticChangeEvents(false);
+        button.addListener(new ChangeListener() {
+            @Override
+            public void changed(ChangeEvent event, Actor actor) {
+                button.setChecked(false);
+                command = name;
+            }
+        });
+        var tip = label(hint, "medium16");
+        tip.getStyle().background = skin.newDrawable("default-round", GameFrame.PANEL);
+        button.addListener(new Tooltip<>(tip));
+        commands.add(button).size(46).space(8);
+    }
+
+    String pollCommand() {
+        String result = command;
+        command = null;
+        return result;
     }
 
     Label label(String value, String font) {
@@ -120,6 +207,7 @@ final class ConversationPanel implements Disposable {
     }
 
     void book(String page, int number, int count) {
+        commands.setVisible(false);
         title.setText("Book    " + number + " / " + count);
         panel.clearChildren();
         text.setText(page);
@@ -154,21 +242,14 @@ final class ConversationPanel implements Disposable {
         title.setText(world.combat.enabled ? "Party   •   Combat" : "Party");
         panel.clearChildren();
         panel.add(new PartyOverview(skin, world.members, id -> portrait(art, id))).growX().minWidth(0).row();
-        Table commands = new Table();
-        String[] captions = {"Inventory  (I)", "Go To  (G)", "Party Stats  (Z)"};
-        String[] names = {"inventory", "goto", "stats"};
-        int[] icons = {Shapes.BACKPACK, 178, Shapes.DESK_ITEM};
-        for (int i = 0; i < names.length; i++) {
-            Table button = new Table();
-            button.setUserObject(names[i]);
-            button.setBackground(skin.newDrawable("default-round", new Color(0x514b41ff)));
-            var icon = new Image(texture(art.frame(icons[i], i == 2 ? 11 : 0)));
-            icon.setScaling(Scaling.fit);
-            button.add(icon).size(30).padRight(8);
-            button.add(label(captions[i], "medium16"));
-            commands.add(button).growX().uniformX().height(44).space(6);
+        if (!commands.hasChildren()) {
+            commandButton(art, "save", "Save / Load (F2 / F3)", 0, 0);
+            commandButton(art, "inventory", "Inventory (I)", Shapes.BACKPACK, 0);
+            commandButton(art, "goto", "Go To (G)", 178, 0);
+            commandButton(art, "stats", "Party Stats (Z)", Shapes.DESK_ITEM, 11);
+            commandButton(art, "spellbook", "Spellbook (M)", Spellbook.SHAPE, 0);
         }
-        panel.add(commands).growX().padTop(16).row();
+        commands.setVisible(true);
         panel.add(shortcuts).growX().padTop(20);
         shortcuts.setVisible(true);
         notice.setText("");
@@ -179,6 +260,7 @@ final class ConversationPanel implements Disposable {
     }
 
     private void speaker(ShapeArchive art, int id, String name, String hint) {
+        commands.setVisible(false);
         title.setText("Conversation");
         panel.clearChildren();
         Table header = new Table();
@@ -246,9 +328,13 @@ final class ConversationPanel implements Disposable {
             return;
         }
         minute = value;
+        clock.setText("Day " + (value / 1440 + 1) + "    " + clockText(value));
+    }
+
+    static String clockText(int minute) {
         int hour = minute / 60 % 24;
-        clock.setText(String.format(Locale.ROOT, "Day %d    %d:%02d %s", value / 1440 + 1, hour % 12 == 0 ? 12 : hour % 12,
-                minute % 60, hour < 12 ? "AM" : "PM"));
+        return String.format(Locale.ROOT, "%d:%02d %s", hour % 12 == 0 ? 12 : hour % 12,
+                minute % 60, hour < 12 ? "AM" : "PM");
     }
 
     private final Label hover = label("", "hud18");
@@ -306,7 +392,7 @@ final class ConversationPanel implements Disposable {
                 photo.setScaling(Scaling.fit);
                 member.add(photo).size(compact ? 50 : 72).padRight(12);
                 Table info = new Table();
-                Label name = GameFrame.headingLabel(skin, actor.name);
+                Label name = GameFrame.headingLabel(skin, actor.body == null ? actor.name : "Dead - " + actor.name);
                 name.setEllipsis(true);
                 info.add(name).minWidth(0).growX().padBottom(4).row();
                 Meter health = new Meter(skin, "HP", HEALTH);
@@ -359,4 +445,29 @@ final class ConversationPanel implements Disposable {
             }
         }
     }
+    private final class DiskIcon extends com.badlogic.gdx.scenes.scene2d.utils.BaseDrawable {
+
+        DiskIcon() {
+            setMinWidth(32);
+            setMinHeight(32);
+        }
+
+        @Override
+        public void draw(com.badlogic.gdx.graphics.g2d.Batch batch, float x, float y, float width, float height) {
+            float old = batch.getPackedColor();
+            float u = width / 16, v = height / 16;
+            batch.setColor(.13f, .15f, .19f, 1);
+            batch.draw(pixel, x + u, y + v, 14 * u, 13 * v);
+            batch.draw(pixel, x + u, y + 14 * v, 12 * u, v);
+            batch.setColor(.96f, .82f, .49f, 1);
+            batch.draw(pixel, x + 3 * u, y + 2 * v, 10 * u, 6 * v);
+            batch.setColor(.8f, .85f, .88f, 1);
+            batch.draw(pixel, x + 4 * u, y + 10 * v, 8 * u, 5 * v);
+            batch.setColor(.2f, .22f, .25f, 1);
+            batch.draw(pixel, x + 9 * u, y + 11 * v, 2 * u, 3 * v);
+            batch.draw(pixel, x + 5 * u, y + 5 * v, 6 * u, v);
+            batch.setPackedColor(old);
+        }
+    }
+
 }

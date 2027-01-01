@@ -258,7 +258,7 @@ final class StatsDialog extends Dialog {
         long flags = words.length == 0 ? 0 : words[0];
         boolean asleep = (flags & 1L << 1) != 0, charmed = (flags & 1L << 2) != 0;
         boolean cursed = (flags & 1L << 3) != 0, paralyzed = (flags & 1L << 7) != 0;
-        boolean dead = member.hp < -member.strength / 3;
+        boolean dead = member.body != null || member.hp < -member.strength / 3;
 
         int[] attributes = {p[0], p[1], p[2], p[4]};
         for (int i = 0; i < attributes.length; i++) {

@@ -268,7 +268,7 @@ final class Usecode {
         503, 505, 514, 549, 557, 558, 560, 582, 584, 585, 587, 617, 618, 699, 701, 722,
         PLAY_ORIGINAL_TRACKS
     };
-    private final boolean[] globalFlags = new boolean[2048];
+    final boolean[] globalFlags = new boolean[2048];
 
     Usecode(GameData game) {
         this.game = game;
@@ -364,14 +364,44 @@ final class Usecode {
         item.hidden = true;
     }
 
-    private record Delayed(WorldMap map, double due, Runnable task) {
+    enum Action { CLOSE_GATE, FIRE, BAKE, REMOVE, SHERRY, MESSAGE, CALLBACK }
 
+    record Delayed(WorldMap map, double due, Action action, ObjectEntry item, ObjectEntry source,
+                   int frame, String message, Runnable callback) {
     }
-    private final ArrayDeque<Delayed> pending = new ArrayDeque<>();
-    private double elapsed;
+
+    final ArrayDeque<Delayed> pending = new ArrayDeque<>();
+    double elapsed;
 
     void after(double seconds, Runnable task) {
-        pending.add(new Delayed(game.worldMap, elapsed + seconds, task));
+        pending.add(new Delayed(game.worldMap, elapsed + seconds, Action.CALLBACK, null, null, 0, null, task));
+    }
+
+    void after(double seconds, Action action, ObjectEntry item, ObjectEntry source, int frame) {
+        pending.add(new Delayed(game.worldMap, elapsed + seconds, action, item, source, frame, null, null));
+    }
+
+    void messageAfter(double seconds, String message) {
+        pending.add(new Delayed(game.worldMap, elapsed + seconds, Action.MESSAGE, null, null, 0, message, null));
+    }
+
+    private void run(Delayed event) {
+        var item = event.item;
+        switch (event.action) {
+            case CLOSE_GATE -> {
+                if (items.isGate(item)) items.closeGate();
+            }
+            case FIRE -> {
+                if (!item.hidden && item.shapeIndex == 825) {
+                    new ItemInteraction(game).change(item, event.frame == 0 ? 224 : 825, event.frame);
+                }
+            }
+            case BAKE -> game.eggs.bake(item, event.source);
+            case REMOVE -> remove(item);
+            case SHERRY -> game.eggs.returnSherry(item);
+            case MESSAGE -> game.eggs.notice = event.message;
+            case CALLBACK -> event.callback.run();
+        }
     }
 
     Session pendingConversation;
@@ -396,7 +426,7 @@ final class Usecode {
             if (event.due > elapsed) {
                 pending.addLast(event);
             } else {
-                event.task.run();
+                run(event);
                 changed = true;
             }
         }

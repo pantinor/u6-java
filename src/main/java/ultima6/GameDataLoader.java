@@ -21,6 +21,7 @@ final class GameDataLoader {
             game.inventory.castleStart();
             game.eggs.arrived();
             game.combat.beginOpening();
+            game.awaitingFirstMove = game.combat.openingBattle();
         }
         return game;
     }
@@ -41,7 +42,7 @@ final class GameDataLoader {
     static void loadArea(GameData game) throws IOException {
         GameDataLoader loader = new GameDataLoader(game, new IregReader(game.records));
         FlexArchive archive = GameAssets.flex(game.worldMap.archive);
-        loader.loadRegions(archive);
+        loader.loadRegions(archive, true);
         loader.loadObjects(archive);
     }
 
@@ -56,7 +57,11 @@ final class GameDataLoader {
         return map;
     }
 
-    private void loadRegions(FlexArchive archive) throws IOException {
+    static void loadTerrain(GameData game) throws IOException {
+        new GameDataLoader(game, null).loadRegions(GameAssets.flex(game.worldMap.archive), false);
+    }
+
+    private void loadRegions(FlexArchive archive, boolean populate) throws IOException {
         ByteBuffer map = mapChunks(archive, game.worldMap);
         for (int id = 0; id < WorldMap.REGIONS; id++) {
             Region region = new Region(id);
@@ -68,6 +73,7 @@ final class GameDataLoader {
                 }
                 Chunk placed = new Chunk(id, i, chunk, game.art.terrain[chunk]);
                 region.chunks[i / 16][i % 16] = placed;
+                if (!populate) continue;
                 for (int index : game.art.terrainObjects[chunk]) {
                     Shape tile = placed.shapes[index];
                     ObjectEntry terrain = new ObjectEntry(tile.shapeIndex, tile.frameIndex);

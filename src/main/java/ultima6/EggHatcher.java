@@ -13,8 +13,44 @@ final class EggHatcher {
 
     private static final int NIGHT = 0x80, ONCE = 0x100, HATCHED = 0x200, RESET = 0x8000;
     private final GameData game;
-    private final Set<ObjectEntry> spent = Collections.newSetFromMap(new IdentityHashMap<>());
-    private String notice;
+    final Set<ObjectEntry> spent = Collections.newSetFromMap(new IdentityHashMap<>());
+    String notice;
+
+    void bake(ObjectEntry dough, ObjectEntry source) {
+        var state = game.usecode;
+        if (dough.currentChunk == null || dough.shapeIndex != 658 || dough.x != source.x
+                || dough.y != source.y || state.nearest(dough, 831, 2) == null) {
+            return;
+        }
+        int bread = switch (dough.frameIndex) {
+            case 1 ->
+                6;
+            case 2 ->
+                ThreadLocalRandom.current().nextInt(3);
+            case 3 ->
+                5;
+            case 4 ->
+                ThreadLocalRandom.current().nextInt(3) == 0 ? 3 : 4;
+            default ->
+                -1;
+        };
+        if (bread >= 0) {
+            new ItemInteraction(game).change(dough, Shapes.FOOD, bread);
+            notice = "The baking is done.";
+        }
+    }
+
+    void returnSherry(ObjectEntry sherry) {
+        var state = game.usecode;
+        if (!state.flag(AVATAR_IS_SHERRY) || sherry.currentChunk == null) {
+            return;
+        }
+        int x = game.avatar.x, y = game.avatar.y, z = game.avatar.z;
+        game.place(game.avatar, sherry.x, sherry.y, sherry.z);
+        game.place(sherry, x, y, z);
+        state.clearFlag(AVATAR_IS_SHERRY);
+        state.setFlag(GOT_VALOR_RUNE);
+    }
 
     EggHatcher(GameData game) {
         this.game = game;
@@ -44,7 +80,7 @@ final class EggHatcher {
                     if (o.egg == null || spent.contains(o)) {
                         continue;
                     }
-                    if (arrival && (o.egg.type() != 5 && o.egg.type() != 1 || o.egg.criteria() != 0)) {
+                    if (arrival && (o.egg.type() != 5 && o.egg.type() != 1 && o.egg.type() != 3 || o.egg.criteria() != 0)) {
                         continue;
                     }
                     if (triggered(o, oldX, oldY, oldZ)) {
@@ -77,6 +113,8 @@ final class EggHatcher {
                 if (!game.combat.hatch(o)) {
                     continue;
                 }
+            } else if (egg.type() == 3) {
+                game.sound.accept(egg.data1 & 255);
             } else if (egg.type() == 5) {
                 String message = trigger(o);
                 if (message == null) {
@@ -287,28 +325,7 @@ final class EggHatcher {
                 if (dough == null || dough.frameIndex == 0) {
                     return null;
                 }
-                state.after(12, () -> {
-                    if (dough.currentChunk == null || dough.shapeIndex != 658 || dough.x != source.x
-                            || dough.y != source.y || state.nearest(dough, 831, 2) == null) {
-                        return;
-                    }
-                    int bread = switch (dough.frameIndex) {
-                        case 1 ->
-                            6;
-                        case 2 ->
-                            ThreadLocalRandom.current().nextInt(3);
-                        case 3 ->
-                            5;
-                        case 4 ->
-                            ThreadLocalRandom.current().nextInt(3) == 0 ? 3 : 4;
-                        default ->
-                            -1;
-                    };
-                    if (bread >= 0) {
-                        new ItemInteraction(game).change(dough, Shapes.FOOD, bread);
-                        notice = "The baking is done.";
-                    }
-                });
+                state.after(12, Action.BAKE, dough, source, 0);
                 return "";
             case 3006:
                 boolean pirates = source.quality == 1;
@@ -521,7 +538,7 @@ final class EggHatcher {
                 if (stoneWall == null || keySwitch == null || keySwitch.frameIndex != 0) {
                     return null;
                 }
-                state.after(.2, () -> state.remove(stoneWall));
+                state.after(.2, Action.REMOVE, stoneWall, null, 0);
                 return "You hear stone grinding.";
             case 3041:
                 if (!state.flag(AVATAR_IS_SHERRY) || state.partyItem(Shapes.RUNE, 4, -1) == null) {
@@ -531,16 +548,7 @@ final class EggHatcher {
                 if (sherry.currentChunk == null) {
                     return null;
                 }
-                state.after(.4, () -> {
-                    if (!state.flag(AVATAR_IS_SHERRY)) {
-                        return;
-                    }
-                    int x = game.avatar.x, y = game.avatar.y, z = game.avatar.z;
-                    game.place(game.avatar, sherry.x, sherry.y, sherry.z);
-                    game.place(sherry, x, y, z);
-                    state.clearFlag(AVATAR_IS_SHERRY);
-                    state.setFlag(GOT_VALOR_RUNE);
-                });
+                state.after(.4, Action.SHERRY, sherry, null, 0);
                 return "Sherry has the Rune of Valor!";
             case 3042:
                 if (!state.flag(AVATAR_IS_SHERRY)) {
@@ -563,9 +571,9 @@ final class EggHatcher {
                 if (!near(148, source, 16) || !near(6, source, 16)) {
                     return null;
                 }
-                state.after(8, () -> notice = "Lord British says, \"But conceit of this sort is not proper at all...\"");
-                state.after(12, () -> notice = "Lord British says, \"And Hubert the Lion was due for a fall.\"");
-                state.after(4, () -> notice = "Lord British says, \"And especially proud of his elegant mane...\"");
+                state.messageAfter(8, "Lord British says, \"But conceit of this sort is not proper at all...\"");
+                state.messageAfter(12, "Lord British says, \"And Hubert the Lion was due for a fall.\"");
+                state.messageAfter(4, "Lord British says, \"And especially proud of his elegant mane...\"");
                 return "Lord British says, \"Hubert the Lion was haughty and vain...\"";
             case 3046:
                 if (!state.flag(SIXTH_MEMBER_LEAVES)) {

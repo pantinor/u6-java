@@ -16,6 +16,7 @@ final class CastleBritish {
         LordBritish(GameData game, Npc npc, int minute) {
             super(game, npc, minute);
             add("name", "job", "repeat", "heal", "bye");
+            if (game.members.stream().anyMatch(member -> member.body != null)) add("resurrect");
             if (npc.met) {
                 say("The noble ruler of Britannia.");
                 say("Good " + time + ", Avatar. What wouldst thou speak of?");
@@ -140,6 +141,13 @@ final class CastleBritish {
                     say("Chuckles? Hast thou seen him? I do hope nothing hath happened to him, he hasn't been around lately...");
                 }
 
+                case "resurrect" -> {
+                    for (var member : game.members) {
+                        if (member.body == null) continue;
+                        String error = game.combat.resurrect(member, true);
+                        say(error == null ? member.name + " lives again!" : error);
+                    }
+                }
                 case "heal" -> {
                     for (Npc member : game.members) {
                         if (member.hp <= 0) {
@@ -149,7 +157,9 @@ final class CastleBritish {
                         member.scriptFlags.clear(7);
                         member.scriptFlags.clear(8);
                     }
-                    say("Lord British waves his hand, and your whole party is healed!");
+                    say(game.members.stream().anyMatch(member -> member.body != null)
+                            ? "I have healed the living. Bring me thy fallen companions' bodies for resurrection."
+                            : "Lord British waves his hand, and your whole party is healed!");
                     add("thanks");
                 }
                 case "orb" -> {

@@ -149,6 +149,9 @@ public class MagicTest {
             for (int i = 0; i < 5; i++) g.combat.tick();
             g.combat.resolver.damage(null, ally, 127, 0);
             assertEquals(ally.hp, 0);
+            assertSame(Inventory.root(root), ally.body);
+            assertTrue(spell(g, RESURRECT).cast(g, ally).contains("Missing Mandrake root"));
+            assertEquals(g.inventory.transfer(root, a, null), "");
             assertTrue(spell(g, RESURRECT).cast(g, ally).contains("casts"));
             assertEquals(ally.hp, ally.strength / 2);
             assertEquals(a.mana, a.magic - 21);

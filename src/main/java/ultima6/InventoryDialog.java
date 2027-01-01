@@ -100,6 +100,7 @@ final class InventoryDialog extends Dialog {
         Skin skin = panel.skin;
         this.clicks = new ItemInteraction(game);
         List<ObjectEntry> party = new ArrayList<>(game.members);
+        party.removeIf(member -> member instanceof NpcLoader.Npc n && n.body != null);
         this.skin = skin;
         this.party = party;
         this.inventory = game.inventory;
@@ -211,6 +212,13 @@ final class InventoryDialog extends Dialog {
             containerTarget.setName("inventory-container-target");
             Table upper = new Table(), actions = new Table();
             actions.add(containerTarget).growX().minWidth(0);
+            if (game.combat.fallen(openContainer) != null) {
+                actions.add(button("Carry body", "inventory-carry-body", () -> {
+                    String error = inventory.transfer(openContainer, inventory.holder, null);
+                    if (error.isEmpty()) dismiss();
+                    else status.setText(error);
+                })).size(120, 32).padRight(6);
+            }
             actions.add(button("Take All", "inventory-take-all", () -> loot(false))).size(100, 32);
             actions.add(button("Distribute", "inventory-distribute", () -> loot(true))).size(116, 32).padLeft(6);
             upper.add(actions).growX().padBottom(4).row();

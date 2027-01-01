@@ -13,7 +13,7 @@ final class GameAssets {
     private GameAssets() {
     }
 
-    private static byte[] read(String path) throws IOException {
+    static byte[] read(String path) throws IOException {
         try (InputStream in = GameAssets.class.getResourceAsStream(path)) {
             if (in == null) {
                 throw new IOException("Missing resource " + path);

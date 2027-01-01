@@ -54,6 +54,17 @@ final class Magic {
             this.recipe = recipe;
         }
 
+        int sound() {
+            return switch (this) {
+                case HEAL, GREAT_HEAL, CURE, AWAKEN, MASS_CURE, RESURRECT -> 64;
+                case FIREBALL -> 12;
+                case LIGHTNING -> 8;
+                case MAGIC_ARROW -> 65;
+                case PROTECTION, MASS_PROTECTION, DISPEL -> 66;
+                case LOCATE, CREATE_FOOD, UNLOCK -> 68;
+            };
+        }
+
         String ingredients() {
             var names = new StringJoiner(", ");
             for (var reagent : recipe) names.add(reagent.label);
@@ -76,7 +87,7 @@ final class Magic {
                 case LIGHTNING -> "Strike one enemy through armor.";
                 case MASS_CURE -> "Cure poison in nearby allies.";
                 case MASS_PROTECTION -> "Protect nearby allies for six seconds.";
-                case RESURRECT -> "Revive a fallen companion at half health.";
+                case RESURRECT -> "Revive a companion at half health. Carry the body or stand beside it.";
             };
         }
     }
@@ -146,7 +157,11 @@ final class Magic {
             String error = check(game, costs);
             if (error != null) return error;
             if (spell.target == SELF) target = caster;
-            if (spell.target == LOCK) {
+            if (spell == Spell.RESURRECT) {
+                var patient = target instanceof Npc n ? n : game.combat.fallen(target);
+                String failure = game.combat.resurrect(patient, false);
+                if (failure != null) return failure;
+            } else if (spell.target == LOCK) {
                 if (target == null || target.currentChunk == null || !game.inventory.reachable(target)
                         || CombatSystem.distance(caster, target) > 3
                         || !(ShapeInfo.isLockedContainer(target.shapeIndex)
@@ -157,16 +172,18 @@ final class Magic {
                 if (!(target instanceof Npc n) || !inRange(game, caster, n)) return "Choose a visible target within ten tiles.";
                 if (spell.target == FOE) {
                     if (!game.combat.hostile(n) || !game.combat.present(n)) return "Choose a hostile creature.";
-                } else if (!game.members.contains(n) || (spell == Spell.RESURRECT) != (n.hp <= 0)) {
-                    return spell == Spell.RESURRECT ? "Choose a fallen companion." : "Choose a living party member.";
+                } else if (!game.members.contains(n) || n.hp <= 0) {
+                    return "Choose a living party member.";
                 }
                 if (!useful(game, n)) return "That spell would have no effect.";
             }
             for (var item : costs) game.inventory.consumeOne(item);
             caster.mana -= spell.circle;
+            game.sound.accept(spell.sound());
             caster.castDelay = 5;
             book.spellbook.bookmark = spell.id;
             game.combat.partyChanged = true;
+            if (spell == Spell.RESURRECT) return caster.name + " casts Resurrect. Thy companion lives again.";
             if (spell.target == LOCK) {
                 var actions = new ItemInteraction(game);
                 if (ShapeInfo.isLockedContainer(target.shapeIndex)) actions.change(target, 800, 0);
@@ -183,11 +200,6 @@ final class Magic {
                 case PROTECTION -> game.combat.resolver.afflict(n, 9, caster);
                 case DISPEL -> {
                     for (int flag : new int[]{1, 2, 3, 7}) n.scriptFlags.clear(flag);
-                }
-                case RESURRECT -> {
-                    n.hp = Math.max(1, n.strength / 2);
-                    new Movement.Actor(game, n).stand();
-                    for (int flag : new int[]{1, 2, 3, 7, 8}) n.scriptFlags.clear(flag);
                 }
                 case MASS_CURE, MASS_PROTECTION -> {
                     for (var ally : game.members) {
@@ -250,6 +262,7 @@ final class Magic {
             strike(game, caster, target, spell);
         }
         caster.mana -= spell.circle;
+        game.sound.accept(spell.sound());
         if (target.hp > 0) game.combat.notice = caster.name + " casts " + spell.label + ".";
         return true;
     }
